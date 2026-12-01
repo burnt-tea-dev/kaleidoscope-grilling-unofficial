@@ -65,12 +65,11 @@ export function encodeMessages(payload) {
   return step.value;
 }
 
-export function installPublisher(system, encodedMessages, warn = console.warn) {
+export function installPublisher(system, loadMessages, warn = console.warn) {
   if (!system?.afterEvents?.scriptEventReceive || typeof system.sendScriptEvent !== 'function')
     throw new TypeError('Stable Script Events are required.');
-  if (!Array.isArray(encodedMessages) || encodedMessages.length < 3 || encodedMessages.length > MAX_PACKETS)
-    throw new TypeError('Pre-encoded guide messages are required.');
-  const messages = encodedMessages;
+  if (typeof loadMessages !== 'function') throw new TypeError('A guide packet loader is required.');
+  let messages;
   let active = false, disposed = false, lastSent = -Infinity;
   let successfulTransfers = 0, sendFailures = 0, runningHandle;
   const scheduled = new Set();
@@ -80,7 +79,26 @@ export function installPublisher(system, encodedMessages, warn = console.warn) {
   };
   function transmit() {
     if (disposed || active || system.currentTick - lastSent < 120) return false;
-    active = true; let cursor = 0;
+    active = true;
+    if (messages) {send(); return true;}
+    Promise.resolve().then(loadMessages).then(loaded => {
+      if (disposed) return;
+      if (!Array.isArray(loaded) || loaded.length < 3 || loaded.length > MAX_PACKETS)
+        throw new TypeError('Pre-encoded guide messages are required.');
+      messages = loaded;
+      send();
+    }).catch(publishFailed);
+    return true;
+  }
+  function publishFailed(error) {
+    active = false;
+    if (disposed) return;
+    sendFailures++;
+    warn(`[Grilling guide] Publish failed: ${String(error)}`);
+    if (sendFailures <= 2) later(transmit, 40);
+  }
+  function send() {
+    let cursor = 0;
     const step = () => {
       if (disposed) {active = false; return;}
       try {
@@ -91,12 +109,10 @@ export function installPublisher(system, encodedMessages, warn = console.warn) {
         if (cursor < messages.length) runningHandle = later(step, 1);
         else {active = false; lastSent = system.currentTick; successfulTransfers++;}
       } catch (error) {
-        active = false; sendFailures++;
-        warn(`[Grilling guide] Publish failed: ${String(error)}`);
-        if (sendFailures <= 2) later(transmit, 40); // A new begin discards partial data safely.
+        publishFailed(error); // A new begin discards partial data safely.
       }
     };
-    runningHandle = later(step, 1); return true;
+    runningHandle = later(step, 1);
   }
   const receive = ev => {
     if (disposed || ev.id !== EVENTS.ready) return;
@@ -113,7 +129,7 @@ export function installPublisher(system, encodedMessages, warn = console.warn) {
     // Preparation fields remain zero for older diagnostics; packets are already built at pack generation.
     getStatus: () => ({active, disposed, successfulTransfers, sendFailures, preparing:false,
       preparationBuilds: 0, preparationSlices: 0, preparationSteps: 0, maxPreparationSliceMs: 0,
-      messageCount: messages.length,
+      messageCount: messages?.length ?? 0,
       acknowledgementAvailable: false}),
     dispose: () => {
       if (disposed) return; disposed = true; active = false;

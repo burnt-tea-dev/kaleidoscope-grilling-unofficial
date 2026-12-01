@@ -59,18 +59,20 @@ nodeTest('generated guide packets round-trip through the real encoder and cooper
 });
 nodeTest('guide publisher sends the pre-encoded packet sequence after host ready',async t=>{
  const f=createFixture();t.after(()=>f.dispose());const {installPublisher}=await f.load('guide/publisher.js');
- const publisher=installPublisher(f.system,GUIDE_MESSAGES,()=>{});
- assert.equal(publisher.getStatus().preparing,false);assert.equal(publisher.getStatus().messageCount,GUIDE_MESSAGES.length);
+ const publisher=installPublisher(f.system,()=>GUIDE_MESSAGES,()=>{});
+ assert.equal(publisher.getStatus().preparing,false);assert.equal(publisher.getStatus().messageCount,0);
  assert.equal(publisher.getStatus().preparationBuilds,0);assert.equal(publisher.getStatus().preparationSteps,0);
  assert.equal(f.scriptEvents.some(row=>row.id===GUIDE_EVENTS.begin),false);
  for(let i=0;i<15;i++)f.emit('system.afterEvents.scriptEventReceive',guideReady());
+ await new Promise(setImmediate);
+ assert.equal(publisher.getStatus().messageCount,GUIDE_MESSAGES.length);
  let ticks=0;while(!publisher.getStatus().successfulTransfers&&ticks++<1000)f.tick(1);
  assert.deepEqual(reassembleGuide(f.scriptEvents,guidePayloadFrom(GUIDE_MESSAGES)),GUIDE_MESSAGES);
  assert.equal(publisher.getStatus().successfulTransfers,1);
 });
 nodeTest('guide publisher dispose cancels pending ping and publication jobs',async t=>{
  const f=createFixture();t.after(()=>f.dispose());const {installPublisher}=await f.load('guide/publisher.js');
- const publisher=installPublisher(f.system,GUIDE_MESSAGES,()=>{});f.tick(1);f.emit('system.afterEvents.scriptEventReceive',guideReady());
+ const publisher=installPublisher(f.system,()=>GUIDE_MESSAGES,()=>{});f.tick(1);f.emit('system.afterEvents.scriptEventReceive',guideReady());
  publisher.dispose();assert.equal(publisher.getStatus().disposed,true);assert.equal(f.pendingJobs().length,0);
  const sent=f.scriptEvents.length;f.tick(300);assert.equal(f.scriptEvents.length,sent);
  assert.equal(f.scriptEvents.some(row=>row.id===GUIDE_EVENTS.begin),false);
@@ -79,7 +81,8 @@ nodeTest('guide publisher send failure retries cached packets without rebuilding
  const f=createFixture();t.after(()=>f.dispose());const {installPublisher}=await f.load('guide/publisher.js');
  const original=f.system.sendScriptEvent.bind(f.system);let failBegin=true;
  f.system.sendScriptEvent=(id,message)=>{if(id===GUIDE_EVENTS.begin&&failBegin){failBegin=false;throw new Error('one-shot begin failure')}original(id,message)};
- const publisher=installPublisher(f.system,GUIDE_MESSAGES,()=>{});f.emit('system.afterEvents.scriptEventReceive',guideReady());
+ const publisher=installPublisher(f.system,()=>GUIDE_MESSAGES,()=>{});f.emit('system.afterEvents.scriptEventReceive',guideReady());
+ await new Promise(setImmediate);
  let ticks=0;f.tick(1);
  assert.equal(publisher.getStatus().sendFailures,1);assert.equal(publisher.getStatus().successfulTransfers,0);
  assert.equal(publisher.getStatus().preparationBuilds,0);assert.equal(publisher.getStatus().preparationSteps,0);
@@ -93,13 +96,14 @@ nodeTest('guide publisher sends the maximum 514-packet transfer at two packets p
  const maxPayload={...base,data:'x'.repeat(512*GUIDE_CHUNK_SIZE-serialized.length)};
  assert.equal(JSON.stringify(maxPayload).length,512*GUIDE_CHUNK_SIZE);
  const maxMessages=encodeGuideMessages(maxPayload);
- const publisher=installPublisher(f.system,maxMessages,()=>{}),byTick=new Map();
+ const publisher=installPublisher(f.system,()=>maxMessages,()=>{}),byTick=new Map();
  const original=f.system.sendScriptEvent.bind(f.system);
  f.system.sendScriptEvent=(id,message)=>{
   if([GUIDE_EVENTS.begin,GUIDE_EVENTS.chunk,GUIDE_EVENTS.end].includes(id))byTick.set(f.system.currentTick,(byTick.get(f.system.currentTick)??0)+1);
   original(id,message);
  };
  f.emit('system.afterEvents.scriptEventReceive',guideReady());
+ await new Promise(setImmediate);
  let ticks=0;while(!publisher.getStatus().successfulTransfers&&ticks++<1000)f.tick(1);
  assert.equal(publisher.getStatus().successfulTransfers,1);
  const transfer=reassembleGuide(f.scriptEvents,maxPayload),beginTick=[...byTick.keys()][0],endTick=[...byTick.keys()].at(-1);

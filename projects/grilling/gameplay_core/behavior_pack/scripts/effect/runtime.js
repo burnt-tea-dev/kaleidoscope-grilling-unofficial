@@ -13,7 +13,6 @@ import {invincibleAmbientFeedback,invincibleDamageFeedback,ordinaryFatalFeedback
 import {system,world,EntityHealCause} from "@minecraft/server";
 import {abandonProjectileDodge,forgetProjectileDodge,reserveProjectileDodge,settleProjectileDodge} from "../projectile_dodge_runtime.js";
 import {forgetHeavyMetalRescue,handleHeavyMetalBeforeHurt} from "../heavy_metal_damage_runtime.js";
-import {tryProjectileDodgeMovement} from "../projectile_dodge_movement_runtime.js";
 import {FLATULENCE_SOUND_ID,projectileDodgeTeleportFeedback} from "../projectile_dodge_audio_runtime.js";
 import {isCookeryLivingEntity} from "../cookery_living_class.js";
 import {readGrillState as readState} from "../grill/grill_state_adapter.js";
@@ -162,13 +161,32 @@ world.afterEvents.entityDie.subscribe(e=>{forgetProjectileDodge(e.deadEntity);fo
 
 world.afterEvents.entityRemove.subscribe(e=>{forgetProjectileDodge(e.removedEntityId);forgetHeavyMetalRescue(e.removedEntityId)});
 
+let dodgeMovement,loadingDodgeMovement;
+function moveAfterProjectileDodge(target,claim){
+ const settle=move=>settleProjectileDodge(target,claim,()=>{
+  const moved=move(target);if(moved.success)projectileDodgeTeleportFeedback(target,moved.origin);
+ });
+ if(dodgeMovement){settle(dodgeMovement);return;}
+ // This module owns the large ground catalog. Leave the whole movement
+ // graph unloaded until a native hit has claimed a dodge.
+ loadingDodgeMovement??=import('../projectile_dodge_movement_runtime.js').then(module=>{
+  dodgeMovement=module.tryProjectileDodgeMovement;
+  return dodgeMovement;
+ }).finally(()=>{loadingDodgeMovement=undefined;});
+ loadingDodgeMovement.then(settle,error=>{
+  // The hit was already canceled. Honor its charge even if movement cannot load.
+  settleProjectileDodge(target,claim,()=>{});
+  console.warn('[Grilling projectile dodge movement] '+error);
+ });
+}
+
 world.beforeEvents.entityHurt.subscribe(e=>{
  if(e.cancel)return;
  const target=e.hurtEntity,cause=e.damageSource?.cause;
  if(e.damageSource?.damagingProjectile){
   const claim=reserveProjectileDodge(target);
   if(claim){try{
-   system.run(()=>settleProjectileDodge(target,claim,()=>{const moved=tryProjectileDodgeMovement(target);if(moved.success)projectileDodgeTeleportFeedback(target,moved.origin)}));
+   system.run(()=>moveAfterProjectileDodge(target,claim));
    e.cancel=true;return;
   }catch(error){abandonProjectileDodge(claim);console.warn('[Grilling projectile dodge schedule] '+error)}}
  }
