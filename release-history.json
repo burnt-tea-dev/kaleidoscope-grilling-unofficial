@@ -2148,5 +2148,15 @@
       "sha256": "8942cafd3ded568d0fa4d84c6ff2e07673ff79aafde2a313db817db5f4d7b7fd",
       "files": 3500
     }
+  },
+  "2.8.285": {
+    "BP": {
+      "sha256": "66ce0635547d46558b9a8659ad0f003a4ec3fea7176b3b237062038c4818cc1a",
+      "files": 788
+    },
+    "RP": {
+      "sha256": "54be122a5aefb2520f390fe01fe2fdfe0dc91b27f2ce9a7deab01bab41dc2625",
+      "files": 3500
+    }
   }
 }
