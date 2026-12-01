@@ -1,6 +1,6 @@
 import {getWorldProperty,setWorldProperty,getWorldPropertyIds} from '../core/persist.js';
 import {PERSISTED_KEY as PersistedKey} from '../core/persist_keys.js';
-import {onBeforeBlockBreak,onBlockInteraction,onPlayerCraftRecipe} from '../core/events.js';
+import {onAfterBlockBreak,onBeforeBlockBreak,onBlockInteraction,onPlayerCraftRecipe} from '../core/events.js';
 import {every,onlinePlayers} from '../core/scheduler.js';
 import {premiumOilParticles} from '../oil_ambient_core.js';
 import {emitParticles} from '../immersion_particles_runtime.js';
@@ -39,10 +39,12 @@ const VALID_OIL_TYPES=Object.freeze(Object.keys(OIL_TYPES));
 const BLOCK_TO_TYPE=Object.freeze(Object.fromEntries(Object.entries(OIL_TYPES).map(([k,v])=>[v.block,k])));
 const BUCKET_TO_TYPE=Object.freeze(Object.fromEntries(Object.entries(OIL_TYPES).map(([k,v])=>[v.bucket,k])));
 const OFFSETS={Up:[0,1,0],Down:[0,-1,0],East:[1,0,0],West:[-1,0,0],North:[0,0,-1],South:[0,0,1]};
+const FLOW_RADIUS=7,MAX_FLOW_INTERVAL=200;
+const stillIntervals=new Map(),dirtyRows=new Set();
 const HORIZ=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
 let registryCache,lastPersistWarning=-1200,dueQueue=new TimedWorkQueue();const sourceIndex=new Map(),sourceSlots=new Map(),claimCells=new Map(),claims=new Map();
 function restoreRegistryCache(rows){
- registryCache=rows;sourceIndex.clear();sourceSlots.clear();claimCells.clear();claims.clear();dueQueue=new TimedWorkQueue();
+ registryCache=rows;sourceIndex.clear();sourceSlots.clear();claimCells.clear();claims.clear();dueQueue=new TimedWorkQueue();stillIntervals.clear();
  for(const [slot,row] of rows.entries()){sourceSlots.set(row.k,slot);sourceIndex.set(row.k,row);addClaims(row);dueQueue.schedule(row.k,row.nextTick??system.currentTick)}
 }
 function dropClaims(row){for(const cell of claimCells.get(row.k)??[]){const set=claims.get(cell);set?.delete(row.k);if(!set?.size)claims.delete(cell)}claimCells.delete(row.k)}
@@ -84,7 +86,7 @@ function persistRow(row){
  Object.assign(row,normalized);return true;
 }
 function removeRow(row){
- ambientDeadlines.delete(row.k);
+ ambientQueue.cancel(row.k);stillIntervals.delete(row.k);dirtyRows.delete(row.k);
  setWorldProperty(world,oilSourcePropertyId(row),undefined);
  if(getWorldProperty(world,oilSourcePropertyId(row))!==undefined)throw Error('oil registry removal');
  const rows=loadReg(),old=sourceIndex.get(row.k),i=sourceSlots.get(row.k)??-1;if(i>=0){const last=rows.pop();if(i<rows.length){rows[i]=last;sourceSlots.set(last.k,i)}}sourceSlots.delete(row.k);
@@ -106,9 +108,24 @@ function canFlowInto(block,type,source=false){
 function addItem(p,stack){const c=playerContainer(p);if(!c)return;const rem=c.addItem(stack);if(rem)p.dimension.spawnItem(rem,p.location)}
 function sourceRow(dim,loc,type){return {k:posKey(dim.id,loc.x,loc.y,loc.z),d:dim.id,x:loc.x,y:loc.y,z:loc.z,type,cells:[],nextTick:system.currentTick}}
 function registerSource(dim,loc,type){
- const rows=readReg(),k=posKey(dim.id,loc.x,loc.y,loc.z),found=sourceIndex.get(k);
- if(found)return persistRow({...found,type,nextTick:Math.min(found.nextTick||0,system.currentTick)});
- return persistRow(sourceRow(dim,loc,type));
+ readReg();
+ const found=sourceIndex.get(posKey(dim.id,loc.x,loc.y,loc.z));
+ if(found?.type===type){wakeFlow(found);return true;}
+ return persistRow(found?{...found,type,nextTick:system.currentTick}:sourceRow(dim,loc,type));
+}
+function wakeFlow(row){
+ stillIntervals.delete(row.k);
+ row.nextTick=system.currentTick;
+ dueQueue.schedule(row.k,row.nextTick);
+}
+function wakeNearbyFlows(dimensionId,{x,y,z}){
+ if(!stillIntervals.size)return;
+ // Descents retain their horizontal level. The flow can probe one cell
+ // below its reachable column, including the cell currently blocking it.
+ for(const key of stillIntervals.keys()){
+  const row=sourceIndex.get(key);
+  if(row?.d===dimensionId&&Math.abs(row.x-x)+Math.abs(row.z-z)<=FLOW_RADIUS&&y<=row.y&&y>=row.y-FLOW_CELL_BUDGET)wakeFlow(row);
+ }
 }
 function sourceKeys(rows){return sourceIndex;}
 function claimedByOther(rows,row,cell){const set=claims.get(cell);return !!set&&(set.size>1||!set.has(row.k));}
@@ -130,7 +147,7 @@ function compute(row,rows){
  function blockAt(x,y,z){const key=posKey(row.d,x,y,z);if(!blocks.has(key))blocks.set(key,dim.getBlock({x,y,z}));return blocks.get(key)}
  let minY=-64;try{minY=Number(dim.heightRange?.min??minY)}catch{}
  const source=blockAt(row.x,row.y,row.z);
- if(!source)return true;if(source.typeId!==def.block||level(source)!==0){clearCells(row,rows);return false}
+ if(!source)return {changed:false,cellsChanged:false};if(source.typeId!==def.block||level(source)!==0){clearCells(row,rows);return false}
  const queue=[{x:row.x,y:row.y,z:row.z,l:0}],seen=new Map(),desired=new Map();let head=0;
  while(head<queue.length&&desired.size<FLOW_CELL_BUDGET){
   const n=queue[head++],k=posKey(row.d,n.x,n.y,n.z);
@@ -141,19 +158,27 @@ function compute(row,rows){
   if(n.y>minY&&canFlowInto(below,row.type)){
    queue.push({x:n.x,y:n.y-1,z:n.z,l:n.l});continue;
   }
-  if(n.l>=7)continue;
+  if(n.l>=FLOW_RADIUS)continue;
   for(const [dx,dy,dz] of HORIZ)queue.push({x:n.x+dx,y:n.y,z:n.z+dz,l:n.l+1});
  }
  const desiredKeys=new Set(desired.keys()),sourceSet=sourceKeys(rows);
+ let changed=false;
  for(const [k,n] of desired){
-  if(k===row.k)continue;const b=blockAt(n.x,n.y,n.z);if(b&&(b.typeId==='minecraft:air'||b.typeId===def.block))setOil(b,row.type,n.l);
+  if(k===row.k)continue;
+  const b=blockAt(n.x,n.y,n.z);
+  if(b&&(b.typeId==='minecraft:air'||(b.typeId===def.block&&level(b)!==n.l))){
+   setOil(b,row.type,n.l);changed=true;
+  }
  }
  for(const cell of row.cells??[]){
   if(desiredKeys.has(cell)||sourceSet.has(cell)||claimedByOther(rows,row,cell))continue;
   const [,xs,ys,zs]=cell.split('|');const b=blockAt(Number(xs),Number(ys),Number(zs));
-  if(b&&b.typeId===def.block&&level(b)>0)try{b.setType('minecraft:air')}catch{}
+  if(b&&b.typeId===def.block&&level(b)>0){changed=true;try{b.setType('minecraft:air')}catch{}}
  }
- row.cells=[...desiredKeys].filter(k=>k!==row.k);return true;
+ const cells=[...desiredKeys].filter(k=>k!==row.k),before=row.cells??[];
+ const cellsChanged=cells.length!==before.length||cells.some((key,i)=>key!==before[i]);
+ if(cellsChanged)row.cells=cells;
+ return {changed,cellsChanged};
 }
 function faceTarget(e){const o=OFFSETS[e.blockFace]??[0,1,0],p=e.block.location;return {x:p.x+o[0],y:p.y+o[1],z:p.z+o[2]}}
 function oilTransfer(steps,block){
@@ -170,7 +195,7 @@ function placeFromBucket(player,dim,loc,type,hand){
  steps.push({apply(){if(!setOil(b,type,0))throw Error('oil placement rejected')},rollback(){b.setPermutation(before)}});
  const row=sourceRow(dim,loc,type),registryId=oilSourcePropertyId(row),registryBefore=getWorldProperty(world,registryId),cached=readReg().map(r=>({...r,cells:[...(r.cells??[])]}));
  steps.push({apply(){if(!registerSource(dim,loc,type))throw Error('oil source registry rejected')},rollback(){setWorldProperty(world,registryId,registryBefore);if(getWorldProperty(world,registryId)!==registryBefore)throw Error('oil registry rollback');restoreRegistryCache(cached);}});
- if(!oilTransfer(steps,b))return false;try{dim.playSound(type==='premium_chili'?'bucket.empty_lava':'bucket.empty_water',loc)}catch{};return true;
+ if(!oilTransfer(steps,b))return false;wakeNearbyFlows(dim.id,loc);try{dim.playSound(type==='premium_chili'?'bucket.empty_lava':'bucket.empty_water',loc)}catch{};return true;
 }
 function takeSource(player,block,type,hand,toCookery=false){
  if(block?.typeId!==OIL_TYPES[type]?.block||level(block)!==0||!transferAvailable(block))return false;
@@ -190,10 +215,18 @@ function takeSource(player,block,type,hand,toCookery=false){
  if(!oilTransfer(steps,block))return false;
  try{block.dimension.playSound(type==='premium_chili'?'bucket.fill_lava':'bucket.fill_water',block.location)}catch{}
 
- const rows=readReg(),k=posKey(block.dimension.id,block.x,block.y,block.z),row=rows.find(r=>r.k===k);
+ readReg();const row=sourceIndex.get(posKey(block.dimension.id,block.x,block.y,block.z));
  // Keep the durable row until the flow worker acknowledges cleanup of every cell.
- if(row){const next={...row,nextTick:system.currentTick};persistRow(next)}return true;
+ if(row)wakeFlow(row);
+ wakeNearbyFlows(block.dimension.id,block.location);return true;
 }
+world.afterEvents.playerPlaceBlock.subscribe(({block})=>wakeNearbyFlows(block.dimension.id,block.location));
+onAfterBlockBreak('oil-flow-wake',({block})=>wakeNearbyFlows(block.dimension.id,block.location));
+onBlockInteraction('oil-flow-wake',e=>{
+ if(!isInitialBlockPress(e.isFirstEvent)||!stillIntervals.size)return;
+ const d=e.block.dimension.id;
+ wakeNearbyFlows(d,e.block.location);wakeNearbyFlows(d,faceTarget(e));
+},{observe:true});
 onBlockInteraction('a23_oil_world',e=>{
  if(e.cancel)return;
  // Java container integrations own these targets; do not also place a world-fluid source beside them.
@@ -212,14 +245,13 @@ onBlockInteraction('a23_oil_world',e=>{
 },{"priority":40});
 onBeforeBlockBreak('oil/oil_world.js:0',e=>{
  if(!isOil(e.block.typeId))return;e.cancel=true;const dim=e.block.dimension,loc={...e.block.location};
- system.run(()=>{const b=dim.getBlock(loc);if(b&&isOil(b.typeId))try{b.setType('minecraft:air')}catch{}});
+ system.run(()=>{const b=dim.getBlock(loc);if(b&&isOil(b.typeId))try{b.setType('minecraft:air');wakeNearbyFlows(dim.id,loc)}catch{}});
 });
 // At most eight source checks and sixteen emitted particles per server tick.
 // One sampled loaded cell per source per second; no whole-fluid visual scan.
-const ambientDeadlines=new Map();
+const ambientQueue=new TimedWorkQueue();
 function oilAmbient(row,now,players){
- if(row.type!=='premium_chili'||now<(ambientDeadlines.get(row.k)??0))return;
- ambientDeadlines.set(row.k,now+20);
+ ambientQueue.schedule(row.k,now+20);
  if(!players.some(p=>p.dimension.id===row.d&&Math.hypot(p.location.x-row.x,p.location.y-row.y,p.location.z-row.z)<=40))return;
  const cells=row.cells??[],index=Math.floor(Math.random()*(cells.length+1));
  const [,x,y,z]=(index<cells.length?cells[index]:row.k).split('|');
@@ -228,16 +260,37 @@ function oilAmbient(row,now,players){
  const above=dim.getBlock({x:loc.x,y:loc.y+1,z:loc.z});if(above?.typeId!=='minecraft:air')return;
  emitParticles(dim,loc,premiumOilParticles());
 }
-function persistNextCycle(row){if(persistRow(row))return;dropClaims(row);addClaims(row);dueQueue.schedule(row.k,row.nextTick);if(system.currentTick-lastPersistWarning>=1200){lastPersistWarning=system.currentTick;console.warn('[Grilling oil registry] state write unacknowledged; retaining retry schedule')}}
+function persistNextCycle(row){
+ if(persistRow(row)){dirtyRows.delete(row.k);return;}
+ dirtyRows.add(row.k);dropClaims(row);addClaims(row);dueQueue.schedule(row.k,row.nextTick);
+ if(system.currentTick-lastPersistWarning>=1200){
+  lastPersistWarning=system.currentTick;
+  console.warn('[Grilling oil registry] state write unacknowledged; retaining retry schedule');
+ }
+}
 every('a23_oil_world:1',()=>{
  const rows=readReg(),now=system.currentTick;
  const due=dueQueue.take(now,FLOW_SOURCE_BUDGET);
- const players=due.length?onlinePlayers():[];
  for(const key of due){
   const row=sourceIndex.get(key);if(!row)continue;
   const def=OIL_TYPES[row.type];if(!def){removeRow(row);continue}
-  try{if(!compute(row,rows)){removeRow(row);continue}}catch{row.nextTick=now+def.interval;persistNextCycle(row);continue}
-  try{oilAmbient(row,now,players)}catch{}
-  row.nextTick=now+def.interval;persistNextCycle(row);
+  let result;
+  try{result=compute(row,rows);}catch{}
+  if(result===false){removeRow(row);continue;}
+  if(result&&row.type==='premium_chili'&&!ambientQueue.live.has(key))ambientQueue.schedule(key,now);
+  let interval=def.interval;
+  if(result&&!result.changed&&!dirtyRows.has(key)){
+   interval=Math.min(MAX_FLOW_INTERVAL,(stillIntervals.get(key)??interval)*2);
+   stillIntervals.set(key,interval);
+  }else stillIntervals.delete(key);
+  row.nextTick=now+interval;
+  if(result?.cellsChanged||dirtyRows.has(key))persistNextCycle(row);
+  else dueQueue.schedule(key,row.nextTick);
+ }
+ const ambient=ambientQueue.take(now,FLOW_SOURCE_BUDGET);
+ const players=ambient.length?onlinePlayers():[];
+ for(const key of ambient){
+  const row=sourceIndex.get(key);
+  if(row?.type==='premium_chili')try{oilAmbient(row,now,players)}catch{}
  }
 },1);
