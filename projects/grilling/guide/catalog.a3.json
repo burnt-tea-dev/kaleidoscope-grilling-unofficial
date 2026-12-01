@@ -271,7 +271,7 @@
       ],
       "source_refs": [
         "projects/grilling/gameplay_core/behavior_pack/items/beef_chunks.json",
-        "projects/grilling/gameplay_core/behavior_pack/scripts/recipe/beef_board_core.js",
+        "projects/grilling/gameplay_core/behavior_pack/scripts/host_api/board_api_core.js",
         "projects/grilling/gameplay_core/behavior_pack/host-extensions/board-api.json",
         "projects/grilling/gameplay_core/behavior_pack/scripts/recipe/cookery_host_recipes_core.js"
       ],
