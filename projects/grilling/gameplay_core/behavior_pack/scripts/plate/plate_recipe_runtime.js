@@ -267,7 +267,7 @@ function recoverRecipeDelivery(block){
 }
 const recipeDeliveries=indexWorldProperties(world,key=>key.startsWith(RECIPE_PREFIX)&&key.endsWith('_delivery'));
 function recoverRecordedRecipeDeliveries(){
- for(const key of recipeDeliveries)try{
+ for(const key of [...recipeDeliveries])try{
   const receipt=JSON.parse(String(getWorldProperty(world,key)));
   if(receipt?.phase!=='credited'||typeof receipt.dimension!=='string'||!['x','y','z'].every(axis=>Number.isSafeInteger(receipt.location?.[axis])))continue;
   const block=world.getDimension(receipt.dimension).getBlock(receipt.location);

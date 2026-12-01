@@ -32,7 +32,7 @@ export function startWorldPropertyIndex(host,system){
  entry.started=true;
  system.runJob((function*(){
   try{
-   for(const key of getWorldPropertyIds(host)??[]){
+   for(const key of getWorldPropertyIds(host)){
     if(entry.indexes.some(index=>index.matches(key))&&getWorldProperty(host,key)!==undefined)updateIndexes(entry.indexes,key,true);
     yield;
    }
