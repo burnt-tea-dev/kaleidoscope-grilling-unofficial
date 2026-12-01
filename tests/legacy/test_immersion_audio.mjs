@@ -109,9 +109,11 @@ test('grill bounds background lookups for missing linked storage and resumes wit
   const saved=f.item(N+'raw_fish_skewer',1,{nameTag:'Saved skewer'});
   saved.setLore(['Original lore']);inventory.setItem(0,saved);
   f.world.setDynamicProperty(state.grillStateKey(grill),JSON.stringify({lit:true,phase:1}));
+  grill.setPermutation(grill.permutation.withState(N+'lit',true));
 
   let missing=false,idLookups=0,nearbyLookups=0,starts=0,stops=0;
   const getEntity=f.world.getEntity.bind(f.world),getEntities=f.dimension.getEntities.bind(f.dimension);
+  const owner=getEntity(entityId);
   f.world.getEntity=id=>{
    if(id===entityId){idLookups++;if(missing)return undefined;}
    return getEntity(id);
@@ -125,12 +127,12 @@ test('grill bounds background lookups for missing linked storage and resumes wit
   };
   function tickGrill(){f.system.currentTick++;f.component(N+'grill_tick','onTick',{block:grill});}
   tickGrill();
-  assert.deepEqual([idLookups,nearbyLookups],[1,0]);assert.equal(starts,1);
+  assert.deepEqual([idLookups,nearbyLookups],[0,0]);assert.equal(starts,1);
   const before=f.snapshotProperties(),expectedWarning=
    '[Grilling tick] StorageUnavailable: Grilling storage unavailable: linked inventory is unavailable; contents not reset';
   const warnings=()=>f.logs.filter(log=>log.level==='warn').map(log=>log.text);
 
-  missing=true;idLookups=nearbyLookups=0;
+  missing=true;owner.isValid=false;idLookups=nearbyLookups=0;
   for(let elapsed=0;elapsed<1200;elapsed++)tickGrill();
   assert.equal(stops,1);assert.equal(starts,1);
   assert.deepEqual(f.snapshotProperties(),before);
@@ -145,7 +147,7 @@ test('grill bounds background lookups for missing linked storage and resumes wit
   assert.throws(interact,/linked inventory is unavailable/);
   assert.deepEqual([idLookups,nearbyLookups],[2,2],'interaction still attempts the original lookup');
 
-  missing=false;
+  missing=false;owner.isValid=true;
   for(let elapsed=0;elapsed<19;elapsed++)tickGrill();
   assert.deepEqual([idLookups,nearbyLookups],[2,2]);
   assert.deepEqual(f.snapshotProperties(),before);
@@ -158,8 +160,8 @@ test('grill bounds background lookups for missing linked storage and resumes wit
   assert.equal(after.nameTag,saved.nameTag);assert.deepEqual(after.getLore(),saved.getLore());
   assert.equal(f.drops.length,0);
 
-  missing=true;tickGrill();assert.equal(stops,2);
-  missing=false;interact();
+  missing=true;owner.isValid=false;tickGrill();assert.equal(stops,2);
+  missing=false;owner.isValid=true;interact();
   assert.equal(state.readGrillState(grill).flips,1,'normal interaction sees a returning original before the background retry');
   tickGrill();assert.equal(starts,3,'successful interaction wakes the next audio update');
 

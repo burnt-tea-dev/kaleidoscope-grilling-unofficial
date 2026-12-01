@@ -15,7 +15,6 @@ import {abandonProjectileDodge,forgetProjectileDodge,reserveProjectileDodge,sett
 import {forgetHeavyMetalRescue,handleHeavyMetalBeforeHurt} from "../heavy_metal_damage_runtime.js";
 import {FLATULENCE_SOUND_ID,projectileDodgeTeleportFeedback} from "../projectile_dodge_audio_runtime.js";
 import {isCookeryLivingEntity} from "../cookery_living_class.js";
-import {readGrillState as readState} from "../grill/grill_state_adapter.js";
 import {interactionParticleBurst} from "../immersion_particles_runtime.js";
 import {flatulenceSoundOrigin,flatulenceSoundPitch} from "../flatulence_sound_runtime.js";
 import {forgetNumbVisual,updateNumbVisual} from "../numb_visual_runtime.js";
@@ -215,7 +214,7 @@ world.afterEvents.entityHurt.subscribe(e=>{
 
 function warmthHeatSource(block){
  if(HEAT_BLOCKS.has(block.typeId)||LIT_HEAT_BLOCKS.has(block.typeId))return true;
- if(block.typeId===GRILL_ID)return readState(block).lit;
+ if(block.typeId===GRILL_ID)return block.permutation.getState('kaleidoscope_grilling:lit')===true;
  if(block.typeId==='minecraft:campfire'||block.typeId==='minecraft:soul_campfire')return block.permutation.getState('extinguished')===false;
  return block.permutation.getState('lit')===true;
 }

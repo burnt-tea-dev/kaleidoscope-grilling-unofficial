@@ -28,8 +28,7 @@ export function storageKey(block){
  return STORAGE_PREFIX+block.dimension.id+'/'+x+'/'+y+'/'+z;
 }
 const anchor=block=>({x:block.location.x+.5,y:block.location.y+.25,z:block.location.z+.5});
-function readRecord(block){
- const key=storageKey(block),raw=getWorldProperty(world,key);
+function readRecord(block,key=storageKey(block),raw=getWorldProperty(world,key)){
  if(raw===undefined)return undefined;
  if(typeof raw!=='string')fail('invalid ledger type');
  let r;try{r=JSON.parse(raw)}catch{fail('invalid ledger JSON')}
@@ -66,12 +65,12 @@ function resolve(block,r,rebind=true){
  }
  return {entity,c:container(entity,r,block)};
 }
-function cachedContainer(block,key,type){
+function cachedContainer(block,key,type,raw){
  const cached=managedContainers.get(key);
  if(!cached)return undefined;
  const {entity,c}=cached;
  try{
-  if(cached.type===type&&entity.isValid&&c.isValid!==false&&entity.getDynamicProperty(STORAGE_OWNER)===cached.owner){
+  if(cached.raw===raw&&cached.type===type&&entity.isValid&&c.isValid!==false&&entity.getDynamicProperty(STORAGE_OWNER)===cached.owner){
    const pos=anchor(block),actual=entity.location;
    if(entity.dimension.id===block.dimension.id&&Math.hypot(actual.x-pos.x,actual.y-pos.y,actual.z-pos.z)<=.05)return c;
   }
@@ -79,7 +78,10 @@ function cachedContainer(block,key,type){
  managedContainers.delete(key);
 }
 function rememberContainer(key,type,entity,c){
- try{managedContainers.set(key,{type,entity,c,owner:entity.getDynamicProperty(STORAGE_OWNER)});}catch{}
+ try{
+  const raw=getWorldProperty(world,key),owner=entity.getDynamicProperty(STORAGE_OWNER);
+  managedContainers.set(key,{type,entity,c,raw,owner});
+ }catch{}
  return c;
 }
 function commitNewRecord(block,entity,mark){
@@ -92,9 +94,9 @@ function commitNewRecord(block,entity,mark){
 export function stationContainer(block){
  if(!block)return undefined;
  const type=storageType(block.typeId),rule=STORAGE_TYPES[type];if(!rule)return undefined;
- const key=storageKey(block),cached=cachedContainer(block,key,type);
+ const key=storageKey(block),raw=getWorldProperty(world,key),cached=cachedContainer(block,key,type,raw);
  if(cached)return cached;
- let r=readRecord(block);
+ let r=readRecord(block,key,raw);
  if(r?.retiredEmpty){finishEmptyRetirement(block,r);r=undefined;}
  if(r?.quarantine)fail('transaction quarantined; manual recovery required');
  let native;try{native=block.getComponent('minecraft:inventory')?.container}catch{}
