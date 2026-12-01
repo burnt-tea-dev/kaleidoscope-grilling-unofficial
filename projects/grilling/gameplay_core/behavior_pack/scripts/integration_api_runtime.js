@@ -1,4 +1,5 @@
-import {getWorldProperty,indexWorldProperties,setWorldProperty,worldPropertyIndexReady,parseWorldJson,stringifyWorldJson} from './core/persist.js';
+import {getWorldProperty,parseWorldJson,stringifyWorldJson} from './core/persist.js';
+import {indexWorldProperties,setWorldProperty,worldPropertyIndexReady} from './core/persist_index.js';
 import {onScriptEvent} from './core/events.js';
 /** Server-script API. No polling inference, item delivery, player impersonation or vanilla worldgen scan. */
 import {world,system,BlockPermutation} from '@minecraft/server';

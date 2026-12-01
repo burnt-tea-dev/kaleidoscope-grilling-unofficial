@@ -54,7 +54,7 @@ export function storeGrillState(block,value,{immediate=false}={}){
 
 export function flushGrillState(block,state){
  const {saved}=stateEntry(grillStateKey(block));
- if(state.phaseTicks!==saved.phaseTicks||state.flipCooldown!==saved.flipCooldown||state.lit!==saved.lit)
+ if(state.phaseTicks!==saved.phaseTicks||state.flipCooldown!==saved.flipCooldown||state.heatTicks!==saved.heatTicks||state.lit!==saved.lit)
   storeGrillState(block,state,{immediate:true});
 }
 

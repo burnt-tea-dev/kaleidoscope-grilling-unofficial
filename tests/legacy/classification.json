@@ -150,12 +150,6 @@
       "after": "Use unmodified Java 1.21.1 recipe/ records with result.id in data/java; gameplay expectations unchanged."
     },
     {
-      "test": "test_a2740_core.mjs",
-      "before": "Ready HUD state expected message.kaleidoscope_grilling.grill_ready_to_take.",
-      "after": "Use jade.kaleidoscope_grilling.grill.ready from the exact Java Jade provider; interaction-message key remains a separate channel.",
-      "oracle": "https://github.com/breezeth-CN/KaleidoscopeGrilling/blob/9a1acdab27698457bec16c9362678e574895a28c/neoforge-1.21.1/src/main/java/cn/breezeth/kaleidoscope_grilling/compat/jade/GrillProvider.java"
-    },
-    {
       "test": "test_a2769_core.mjs",
       "before": "Plain Node fails while importing Minecraft server through the canonical tooltip dependency graph.",
       "after": "Retire the executable old suite and retain explicit lore scenarios in this backlog; no passing engine/harness result claimed."
@@ -488,42 +482,6 @@
       "decision": "move_canonical",
       "target": "tests/legacy/test_a2738_shared_core.mjs",
       "change": "Retarget import to same canonical export; gameplay assertions retained."
-    },
-    {
-      "original": "development/gameplay_core/test_a2739_core.mjs",
-      "decision": "move_canonical",
-      "target": "tests/legacy/test_a2739_core.mjs",
-      "change": "Retarget import to same canonical export; gameplay assertions retained."
-    },
-    {
-      "original": "development/gameplay_core/test_a2740_core.mjs",
-      "decision": "move_canonical",
-      "target": "tests/legacy/test_a2740_core.mjs",
-      "change": "ready status translation key is from exact Java Jade provider 9a1acdab, not inferred from Bedrock output"
-    },
-    {
-      "original": "development/gameplay_core/test_a2741_core.mjs",
-      "decision": "move_canonical",
-      "target": "tests/legacy/test_a2741_core.mjs",
-      "change": "Move existing canonical-import assertions; relocate data references where needed."
-    },
-    {
-      "original": "development/gameplay_core/test_a2742_core.mjs",
-      "decision": "move_canonical",
-      "target": "tests/legacy/test_a2742_core.mjs",
-      "change": "Move existing canonical-import assertions; relocate data references where needed."
-    },
-    {
-      "original": "development/gameplay_core/test_a2743_core.mjs",
-      "decision": "move_canonical",
-      "target": "tests/legacy/test_a2743_core.mjs",
-      "change": "Retarget import to same canonical export; gameplay assertions retained."
-    },
-    {
-      "original": "development/gameplay_core/test_a2744_core.mjs",
-      "decision": "move_canonical",
-      "target": "tests/legacy/test_a2744_core.mjs",
-      "change": "Move existing canonical-import assertions; relocate data references where needed."
     },
     {
       "original": "development/gameplay_core/test_a2745_core.mjs",

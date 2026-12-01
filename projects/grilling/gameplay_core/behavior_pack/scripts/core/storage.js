@@ -1,4 +1,5 @@
-import {getWorldProperty,setWorldProperty} from './persist.js';
+import {getWorldProperty} from './persist.js';
+import {setWorldProperty} from './persist_index.js';
 /** Persistent native ItemStacks for Grilling-owned stations and placed seasoning bottles.
  * The ledger belongs to this BP. It never reads Cookery's private properties.
  * Helpers are inventories, NOT disposable visual entities. Never regenerate a

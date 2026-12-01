@@ -1,4 +1,5 @@
-import {getWorldProperty,setWorldProperty} from '../core/persist.js';
+import {getWorldProperty} from '../core/persist.js';
+import {setWorldProperty} from '../core/persist_index.js';
 import {PERSISTED_KEY as PersistedKey} from '../core/persist_keys.js';
 import {markPlacedVisualDirty} from '../presentation/placed_visual_queue.js';
 import {world} from '@minecraft/server';

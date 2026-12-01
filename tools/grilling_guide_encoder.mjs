@@ -10,9 +10,14 @@ export function encodeMessages(payload) {
     chunks.push(serialized.slice(offset, offset + CHUNK_SIZE));
   if (!chunks.length || chunks.length > 512) throw new RangeError('Guide exceeds v1 transfer capacity.');
   const envelope = {api: 1, source: SOURCE, id: payload.id, revision: REVISION};
-  return [
+  const messages = [
     {id: EVENTS.begin, message: JSON.stringify({...envelope, chunks: chunks.length})},
     ...chunks.map((chunk, index) => ({id: EVENTS.chunk, message: [SOURCE, payload.id, REVISION, index, chunk].join('\n')})),
     {id: EVENTS.end, message: JSON.stringify(envelope)}
   ];
+  for (const {message} of messages) {
+    if (message.length > 2048 || /[^\x00-\x7f]/.test(message))
+      throw new RangeError('Unsafe Script Event message size.');
+  }
+  return messages;
 }

@@ -1,4 +1,5 @@
-import {getWorldProperty,setWorldProperty} from '../core/persist.js';
+import {getWorldProperty} from '../core/persist.js';
+import {setWorldProperty} from '../core/persist_index.js';
 import {onExplosion} from '../core/events.js';
 import {isNativeBottleItem,readNativeBottles} from "../seasoning_native_storage.js";
 import {isSpecialSeasoningId,specialSeasoningVisualId} from "./special_seasoning_visual_core.js";

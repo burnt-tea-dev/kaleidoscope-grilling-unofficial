@@ -719,6 +719,22 @@ test('quiet oil skips unchanged ledger writes and wakes when a nearby block brea
  assert.equal(wall.typeId,N+'canola_oil');
  assert.equal(ledgerWrites,1);
 });
+test('oil resumes at the normal flow interval when its source chunk returns',async()=>{
+ const f=await fixture({worldOil:true,count:1}),support=f.block('minecraft:stone',20);
+ const wall=f.h.block('minecraft:stone',{x:21,y:65,z:0});
+ f.h.block('minecraft:stone',{x:21,y:64,z:0});
+ f.setHand(f.item(N+'canola_oil_bucket'));use(f,support);
+
+ const getBlock=f.dimension.getBlock.bind(f.dimension);
+ f.dimension.getBlock=location=>location.x===20&&location.y===65&&location.z===0?undefined:getBlock(location);
+ const interval=f.api.OIL_TYPES.canola.interval;
+ f.tick(interval);
+ f.dimension.getBlock=getBlock;
+ wall.setType('minecraft:air');
+
+ f.tick(interval);
+ assert.equal(wall.typeId,N+'canola_oil');
+});
 }
 
 import {createOilPressScheduler,OIL_PRESS_TICK_NAME} from '../../projects/grilling/gameplay_core/behavior_pack/scripts/oil_press_registry.js';

@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createFixture} from '../helpers/minecraft-fixture.mjs';
-import {createBoardRegistry,executeBoardOperation,recoverBoardOperation,sampleBoardOutputs,normalizeBoardV2Recipe} from '../../projects/grilling/gameplay_core/behavior_pack/host-extensions/src/host_api/board_api_core.js';
+import {createBoardRegistry,executeBoardOperation,recoverBoardOperation,sampleBoardOutputs,normalizeBoardV2Recipe} from '../../projects/grilling/gameplay_core/behavior_pack/scripts/host_api/board_api_core.js';
 import {BOARD_V2_RECIPES,recipesForReady,KC_READY_EVENT,KC_REGISTER_EVENT} from '../../projects/grilling/gameplay_core/behavior_pack/scripts/recipe/cookery_host_recipes_core.js';
 import {TAVERN_VINEGAR_IDS} from '../../projects/grilling/gameplay_core/behavior_pack/scripts/food/stockpot_food_core.js';
 import {appendOutcome,isConfiguredIngredient} from '../../projects/grilling/gameplay_core/behavior_pack/scripts/skewer/skewering_core.js';

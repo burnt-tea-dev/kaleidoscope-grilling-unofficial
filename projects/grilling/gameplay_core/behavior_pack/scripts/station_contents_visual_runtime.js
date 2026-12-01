@@ -1,4 +1,4 @@
-import {indexWorldProperties} from './core/persist.js';
+import {indexWorldProperties} from './core/persist_index.js';
 import {onBlockInteraction} from './core/events.js';
 import {every,onlinePlayers} from './core/scheduler.js';
 import {canonicalFoodId} from './eating_profile_ids.js';

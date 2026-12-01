@@ -164,7 +164,8 @@ function compute(row,rows){
  function blockAt(x,y,z){const key=posKey(row.d,x,y,z);if(!blocks.has(key))blocks.set(key,dim.getBlock({x,y,z}));return blocks.get(key)}
  let minY=-64;try{minY=Number(dim.heightRange?.min??minY)}catch{}
  const source=blockAt(row.x,row.y,row.z);
- if(!source)return {changed:false,cellsChanged:false};if(source.typeId!==def.block||level(source)!==0){clearCells(row,rows);return false}
+ if(!source)return;
+ if(source.typeId!==def.block||level(source)!==0){clearCells(row,rows);return false}
  const queue=[{x:row.x,y:row.y,z:row.z,l:0}],seen=new Map(),desired=new Map();let head=0;
  while(head<queue.length&&desired.size<FLOW_CELL_BUDGET){
   const n=queue[head++],k=posKey(row.d,n.x,n.y,n.z);

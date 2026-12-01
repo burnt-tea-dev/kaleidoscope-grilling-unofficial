@@ -1,4 +1,4 @@
-import {indexWorldProperties} from '../core/persist.js';
+import {indexWorldProperties} from '../core/persist_index.js';
 import {onAfterBlockBreak} from '../core/events.js';
 import {every,onlinePlayers} from '../core/scheduler.js';
 import {grillingConfig} from '../server_config_runtime.js';

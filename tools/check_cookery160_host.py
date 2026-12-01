@@ -1,17 +1,8 @@
 """Verify reviewed author hooks and retained foreign oil routes, outside packaging."""
 from pathlib import Path
-import hashlib,json,os,shutil,subprocess,tempfile,urllib.request,zipfile
+import hashlib,json,os,subprocess,tempfile,urllib.request,zipfile
 ROOT=Path(__file__).resolve().parents[1]
 BP=ROOT/'projects/grilling/gameplay_core/behavior_pack'
-def guide_helper_module(base):
- spec=json.loads((BP/'host-extensions/board-api.json').read_text())
- wanted={'scripts/api/guide_labels_core.js','scripts/api/event_router.js'}
- for source,target in spec['copies'].items():
-  if target not in wanted:continue
-  path=base/target
-  path.parent.mkdir(parents=True,exist_ok=True)
-  shutil.copyfile(BP/source,path)
- return (base/'scripts/api/guide_labels_core.js').as_uri()
 def check_guide_locale_registry(original,patched,base,author_fixed=False,author_version='1.6.1'):
  # Exercise the actual pinned author begin/chunk/end consumer in both forms.
  # SDK event/scheduler doubles are transport witnesses, not Minecraft players.
@@ -65,14 +56,14 @@ console.log(AUTHOR_FIXED?'Cookery 1.6.1 actual author registry retains three loc
   text=text.replace(author_import,'')
   if active and not author_fixed:
    assert text.count(helper_import)==1
-   text=text.replace(helper_import,'import {publicGuideLocale} from '+json.dumps(guide_helper_module(base))+';\n')
+   text=text.replace(helper_import,'import {publicGuideLocale} from '+json.dumps((BP/'scripts/host_api/guide_labels_core.js').as_uri())+';\n')
   path=base/('guide-locale-patched.mjs' if active else 'guide-locale-original.mjs')
   active_fixture=fixture.replace('Cookery 1.6.1 actual author registry','Cookery '+author_version+' actual author registry')
   path.write_text(stub+text+'\nconst PATCHED='+str(active).lower()+';const AUTHOR_FIXED='+str(author_fixed).lower()+';\n'+active_fixture)
   subprocess.run(['node',str(path)],check=True)
-def check_tavern_guide_bridge(base):
+def check_tavern_guide_bridge():
  # Protocol/scheduler adapter doubles only; no Minecraft runtime or bot.
- module=guide_helper_module(base)
+ module=(BP/'scripts/host_api/guide_labels_core.js').as_uri()
  fixture="import {createTavernGuideBridge,TAVERN_GUIDE_CHAPTER as C,TAVERN_GUIDE_EVENTS as E} from "+json.dumps(module)+";\n"+r"""
 import assert from 'node:assert/strict';
 function adapter(){
@@ -152,6 +143,6 @@ hand.item=new ItemStack(FILLED_POT,1);assert.equal(consumeOilFromHeldContainer(o
 console.log('Cookery 1.6.0 original foreign container route/debit/empty remainder and shared author can dispatch PASS');
 """
     p=base/'foreign-oil.mjs';p.write_text(fixture.replace('Cookery 1.6.0 original foreign','Cookery '+version+' original foreign'));subprocess.run(['node',str(p)],check=True)
-  check_tavern_guide_bridge(base)
+  check_tavern_guide_bridge()
   print('All reviewed '+version+' targets, syntax and scoped oil/guide adapters PASS; native/client gates remain separate')
 if __name__=='__main__':check()
