@@ -693,6 +693,32 @@ test('world-fluid placement cannot overwrite another oil or an existing source',
   assert.equal(target.typeId,N+'canola_oil');assert.equal(target.permutation.getState(N+'level'),0);assert.equal(f.held().typeId,N+type+'_oil_bucket');
  }
 });
+test('quiet oil skips unchanged ledger writes and wakes when a nearby block breaks',async()=>{
+ const f=await fixture({worldOil:true,count:1});
+ const {OIL_REG_PREFIX}=await f.h.load('oil_source_registry_core.js');
+ const support=f.block('minecraft:stone',20);
+ for(const location of [{x:19,y:65,z:0},{x:20,y:65,z:1},{x:20,y:65,z:-1},{x:21,y:64,z:0}])
+  f.h.block('minecraft:stone',location);
+ const wall=f.h.block('minecraft:stone',{x:21,y:65,z:0});
+ f.setHand(f.item(N+'canola_oil_bucket'));use(f,support);f.tick(1);
+ const source=f.dimension.getBlock({x:20,y:65,z:0}),readType=Object.getOwnPropertyDescriptor(source,'typeId').get;
+ assert.equal(source.typeId,N+'canola_oil');
+ const readsAt=new Set(),setProperty=f.world.setDynamicProperty.bind(f.world);
+ let ledgerWrites=0;
+ Object.defineProperty(source,'typeId',{get(){readsAt.add(f.h.system.currentTick);return readType.call(source);}});
+ f.world.setDynamicProperty=(key,value)=>{
+  if(key.startsWith(OIL_REG_PREFIX))ledgerWrites++;
+  return setProperty(key,value);
+ };
+ f.tick(35);
+ assert.ok(readsAt.size>0&&readsAt.size<5,'the quiet source skips normal flow intervals');
+ assert.equal(ledgerWrites,0);
+ wall.setType('minecraft:air');
+ f.h.emit('world.afterEvents.playerBreakBlock',{block:wall,player:f.holder});
+ f.tick(1);
+ assert.equal(wall.typeId,N+'canola_oil');
+ assert.equal(ledgerWrites,1);
+});
 }
 
 import {createOilPressScheduler,OIL_PRESS_TICK_NAME} from '../../projects/grilling/gameplay_core/behavior_pack/scripts/oil_press_registry.js';
