@@ -17,7 +17,7 @@ Core 的本機工具會從使用者自行下載的乾淨 Cookery 及指定的公
 不等同於安裝作者原包就具有全部整合能力。需要完整的停服備份和存檔驗證。
 
 2026-11-03 續審：目前選用的作者輸入仍是 Cookery1.6.4／CF9317031。
-以乾淨原包重跑 `tools/adapt_cookery162_host.py`，完整 archive SHA、10份原始檔、
+以乾淨原包重跑 `tools/adapt_cookery_host.py --version 1.6.4 --archive <原包>`，完整 archive SHA、10份原始檔、
 插入位置、JSON能力及生成檔雜湊均符合既有接入；作者仍缺少移除條件所列的
 worker／dropped-item磨坊入口及跨包出料、油壺等契約。本次保留所有接入與玩法，
 僅重發成對版本和審查資訊。實際期限由產生器的 `REVIEW_EXPIRES` 維護，
