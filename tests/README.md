@@ -1,7 +1,8 @@
 # Transitional behavior tests
 
-Run `python3 tools/run_tests.py`. Each retained file runs in an isolated Node
-test process; all 93 existing entrypoints are discovered with no skip list.
+Run `python3 tools/build_runtime_data.py`, then `python3 tools/run_tests.py` for
+the core checks used by CI. Pass `--full` to discover the optional legacy suite.
+Each test file runs in an isolated Node test process.
 These tests characterize canonical source behavior during P2. They do not prove
 BDS compatibility, visual parity, staging success, or player acceptance.
 

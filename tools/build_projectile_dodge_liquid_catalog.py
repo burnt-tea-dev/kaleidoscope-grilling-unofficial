@@ -9,8 +9,8 @@ FIXTURE = ROOT / 'tests/legacy/fixtures/java-projectile-dodge-liquid-160.json'
 OUTPUT = ROOT / 'projects/grilling/gameplay_core/behavior_pack/scripts/projectile_dodge_liquid_catalog.js'
 
 
-def build():
-    fixture = json.loads(FIXTURE.read_text())
+def build(root=ROOT):
+    fixture = json.loads((root / FIXTURE.relative_to(ROOT)).read_text(encoding='utf-8'))
     registry = fixture['native_registry']
     blocks = registry['block_ids']
     carriers = fixture['source_fluid_carriers']

@@ -574,7 +574,7 @@ animate、持槍路由與家族共用 FP controller 尚未合併或經客戶端�
 
 ##### E. 驗收、存檔與回滾
 
-**來源及協議驗收**：目前 RP 有直接玩家屬性引用的 JSON 共 **167** 檔（154 attachables、12 animations、1 render controller；不代表全部間接 consumer）。首階段必查 `tools/eating_owner_properties.py`、`tools/secret_terminal_visibility.py`；後續手持通道必查 `tools/secret_visual_consumers.py`、`tools/build_secret_visual_catalog.py` 等實際產生來源。重新產生不能恢復舊欄位。`controller.render.player.first_person` 的手臂路由也在範圍內，屬性減少不會自動合併 TACZ 的渲染覆寫。
+**來源及協議驗收**：目前 RP 有直接玩家屬性引用的 JSON 共 **167** 檔（154 attachables、12 animations、1 render controller；不代表全部間接 consumer）。首階段必查 `tools/eating_owner_properties.py`、`tools/secret_terminal_visibility.py`；後續手持通道必查 `tools/held_snapshot_properties.py` 與秘製串的 `tools/build_secret_visual_catalog.py`。重新產生不能恢復舊欄位。`controller.render.player.first_person` 的手臂路由也在範圍內，屬性減少不會自動合併 TACZ 的渲染覆寫。
 
 - 擴充既有 `tests/helpers/minecraft-fixture.mjs`，提供 property 下一 tick 才套用的模式；現有立即讀回模型不能驗證這個風險。測同 tick 進食／撒料／重設、寫入拋錯與下一 tick 的最終狀態。
 - 沿用 `test_food_finish.mjs`、`test_secret_visual_state.mjs`、`test_plate_transactions.mjs`、`test_plate_food_cache.mjs`：主副手、23／24／25 tick 放開、正常完成與事件順序、連吃、同 ID 換 metadata、斷線不補結算、冷初始化和物品資料完整性。將寫死「必須等於 32」的斷言改為協議容量及預算上限，保留最大 payload 和往返語義檢查。

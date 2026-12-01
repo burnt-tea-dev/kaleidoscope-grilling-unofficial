@@ -90,6 +90,8 @@ def check_pack_structure(folder, manifest, pack, version):
 
 
 def check(root=ROOT):
+    from build_runtime_data import generate
+    generate(root)
     config, baseline = load(root / 'config.json'), load(root / 'baseline.json')
     assert REQUIRED <= config.keys(), f'missing project fields: {REQUIRED - config.keys()}'
     assert config['type'] == 'minecraftBedrock'

@@ -46,14 +46,14 @@ Minecraft texture © Mojang; Grilling artwork © breezeth, CC-BY-NC-SA-4.0, as i
 `projects/grilling/licenses/`. No external Cookery artwork is added here.
 
 Run `python3 tools/build_secret_visual_catalog.py`. It generates palettes and
-stable helper geometries, extends existing maps/arrays, and updates consumer
-bounds/strides via `secret_visual_consumers`.
-It never renumbers old food slots or changes the saved 8-bit food packing.
+stable helper geometries, fills the texture and geometry arrays, and writes the
+slot catalog from `legacy-palettes.json` and `ingredients.json`. Runtime scripts
+and pack definitions own the slot bounds and marker expressions.
 Helper markers 225/226 remain oil owners; new foods use markers 227–234.
 
 For palette-only changes, `python3 tools/build_secret_visual_catalog.py
 --palettes-only` uses the same palette producer without regenerating geometry,
-GUI colors, consumer expressions or player properties. Within each style, it
+GUI colors or the slot catalog. Within each style, it
 compares complete generated PNG bytes and points equal non-provisional entries
 to the first path in index order. It removes only the superseded palette PNGs;
 all food/style texture keys and controller arrays remain. Different generated
@@ -64,7 +64,5 @@ Both modes keep the existing 256×96 white-concrete atlas, per-face/stage tint,
 alpha and PNG encoding. They do not change material, UV or render settings.
 Generation alone does not establish client rendering or device memory use.
 
-The already-edited held-plate palette arrays use compact JSON value lists.
-This lossless formatting keeps the main-branch RP growth budget without
-changing palette pixels. Consumer check mode compares
-JSON semantics, preserving this deterministic serialization.
+The held-plate palette arrays use compact JSON value lists to stay within the
+main-branch RP growth budget. The generator checks the serialized output bytes.
