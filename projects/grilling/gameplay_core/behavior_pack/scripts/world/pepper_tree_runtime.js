@@ -21,16 +21,14 @@ const STING_UNTIL=PersistedKey.PEPPER_STING_UNTIL;
 const REPLACEABLE=new Set(['minecraft:air','minecraft:short_grass','minecraft:tall_grass','minecraft:snow_layer','minecraft:vine']);
 const AXES=new Set(['minecraft:wooden_axe','minecraft:stone_axe','minecraft:iron_axe','minecraft:golden_axe','minecraft:diamond_axe','minecraft:netherite_axe']);
 const DIRS=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-const pepperContacts=new PepperContactWork(),recoveredContactDimensions=new Set(),contactCensus=new Map();
+const pepperContacts=new PepperContactWork(),contactCensus=new Map();
 let contactWarning=-1200;
 function rememberPepperContact(block){
  const dimension=block.dimension,d=dimension.id;
+ const hadLeaves=pepperContacts.hasLeaves(d);
  pepperContacts.rememberLeaf(d,block.location,system.currentTick);
- if(recoveredContactDimensions.has(d))return;
- // First loaded leaf heartbeat recovers existing entities after script reload.
- // No pepper source means no dimension census; this is never a recurring scan.
- recoveredContactDimensions.add(d);
- contactCensus.set(d,dimension);
+ // Recover entities already loaded when the first leaf becomes active.
+ if(!hadLeaves)contactCensus.set(d,dimension);
 }
 function contactError(error){if(system.currentTick-contactWarning>=1200){contactWarning=system.currentTick;console.warn('[Grilling pepper contact] '+error);}}
 
@@ -354,8 +352,7 @@ every('a2748_pepper_tree_runtime:1',()=>{
    // Player recovery is explicit, rather than depending on query inclusion.
    pepperContacts.queueRecovery(d+'|players',onlinePlayers());
   }
-  else recoveredContactDimensions.delete(d);
- }catch(error){recoveredContactDimensions.delete(d);contactError(error);}}
+ }catch(error){contactCensus.set(d,dimension);contactError(error);}}
  pepperContacts.tick(system.currentTick,{
  valid:entity=>entity.isValid,
  dimension:entity=>entity.dimension.id,

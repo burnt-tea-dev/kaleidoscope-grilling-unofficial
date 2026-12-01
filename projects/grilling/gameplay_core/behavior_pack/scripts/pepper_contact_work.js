@@ -9,7 +9,7 @@ export function contactContains(bounds,position){
  return !!bounds&&['x','y','z'].every(a=>position[a]>=bounds.min[a]&&position[a]<=bounds.max[a]);
 }
 export class PepperContactWork{
- constructor({entityBudget=16,probeBudget=64,sliceBudget=8,pruneBudget=32,staleTicks=20,cellSize=8,contactInterval=5}={}){
+ constructor({entityBudget=16,probeBudget=64,sliceBudget=8,pruneBudget=32,staleTicks=60,cellSize=8,contactInterval=5}={}){
   Object.assign(this,{entityBudget,probeBudget,sliceBudget,pruneBudget,staleTicks,cellSize,contactInterval});
   this.leaves=new Map();this.cells=new Map();this.dimensions=new Map();this.entities=new Map();
   this.entityCursor=undefined;this.leafCursor=undefined;this.recoveries=new Map();this.recoveryCursor=undefined;
@@ -31,8 +31,9 @@ export class PepperContactWork{
  }
  track(entity){
   // Census handles can unload before their bounded insertion turn.
-  let id;try{id=entity?.id;}catch{return false;}
-  if(!id)return false;
+  let id,dimension;
+  try{id=entity?.id;dimension=entity?.dimension.id;}catch{return false;}
+  if(!id||!this.hasLeaves(dimension))return false;
   const old=this.entities.get(id);
   if(old){if(old.entity!==entity){old.entity=entity;old.task=undefined;old.due=0;old.dimension=undefined;}return false;}
   this.entities.set(id,{id,entity,task:undefined});return true;
@@ -84,7 +85,7 @@ export class PepperContactWork{
    try{
     if(!adapter.valid(e)){this.forget(row.id);continue;}
     const d=adapter.dimension(e);
-    if(!this.hasLeaves(d)){row.task=undefined;continue;}
+    if(!this.hasLeaves(d)){this.forget(row.id);continue;}
     if(!row.task&&tick<(row.due??0))continue;
     // Component groups can add health later without a new spawn/load event.
     if(!adapter.eligible(e)){row.task=undefined;row.due=tick+this.contactInterval;continue;}
