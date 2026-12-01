@@ -1,7 +1,8 @@
 // Compose feature owners; gameplay stays in their modules.
-import {world} from '@minecraft/server';
-import {configureItemDataWorld} from './core/persist.js';
+import {system,world} from '@minecraft/server';
+import {configureItemDataWorld,startWorldPropertyIndex} from './core/persist.js';
 configureItemDataWorld(world);
+system.run(()=>startWorldPropertyIndex(world,system));
 import './java_eating_projection_items.js';
 import './failure_skewer_projection.js';
 import './raw_one_projection.js';

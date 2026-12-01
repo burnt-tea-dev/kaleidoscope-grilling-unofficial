@@ -1,4 +1,4 @@
-import {getWorldPropertyIds} from '../core/persist.js';
+import {indexWorldProperties} from '../core/persist.js';
 import {onAfterBlockBreak} from '../core/events.js';
 import {every,onlinePlayers} from '../core/scheduler.js';
 import {grillingConfig} from '../server_config_runtime.js';
@@ -14,7 +14,7 @@ import {INGREDIENT_COLORS} from './placed_visual_data.js';
 // Render-only, transient entities. No block replacement and no authoritative data on helpers.
 const tracked=new Map(),owned=new Set();
 const MAX_HELPERS=1024,RANGE_SQ=48*48,BUDGET=12;
-let cursor,lastWarning=-1200,indexing=false;
+let cursor,lastWarning=-1200;
 function warn(error){if(system.currentTick-lastWarning>=1200){lastWarning=system.currentTick;console.warn('[Grilling placed visuals] '+error)}}
 function remember(value){
  const key=visualLocationKey(value.dimensionId,value.location);
@@ -99,20 +99,21 @@ function pump(){
  });
  cursor=result.cursor;
 }
-function indexSavedTargets(){
- if(indexing)return;indexing=true;
- system.runJob((function*(){
-  try{
-   const dimensions=new Set(['minecraft:overworld','minecraft:nether','minecraft:the_end']);
-   for(const p of onlinePlayers())dimensions.add(p.dimension.id);
-   const ids=[...dimensions];
-   for(const key of getWorldPropertyIds(world)){
-    const value=decodeKey(key,ids);if(value)remember(value);
-    yield;
-   }
-  }catch(error){warn(error)}finally{indexing=false}
- })());
+const indexedDimensions=new Set(['minecraft:overworld','minecraft:nether','minecraft:the_end']);
+function rememberSavedTarget(key,dimensions){
+ try{const value=decodeKey(key,dimensions);if(value)remember(value);}catch(error){warn(error);}
 }
+const placedKeys=indexWorldProperties(world,
+ key=>key.startsWith(PREFIX+'sb_')||key.startsWith(PREFIX+'a2736_oilpot_type_'),
+ key=>rememberSavedTarget(key,indexedDimensions));
+function addPlacedDimension(player){
+ const id=player.dimension.id;
+ if(indexedDimensions.has(id))return;
+ indexedDimensions.add(id);
+ for(const key of placedKeys)rememberSavedTarget(key,[id]);
+}
+world.afterEvents.playerSpawn.subscribe(({player})=>addPlacedDimension(player));
+world.afterEvents.playerDimensionChange.subscribe(({player})=>addPlacedDimension(player));
 world.afterEvents.playerPlaceBlock.subscribe(e=>{if(isSeasoningBlock(e.block.typeId)||e.block.typeId===HOST_BLOCK_ID)markPlacedVisualDirty(e.block)});
 world.afterEvents.playerInteractWithBlock.subscribe(e=>{if(isSeasoningBlock(e.block.typeId)||e.block.typeId===HOST_BLOCK_ID)markPlacedVisualDirty(e.block)});
 onAfterBlockBreak('presentation/placed_visual_runtime.js:0',e=>markPlacedVisualDirty(e.block));
@@ -122,8 +123,6 @@ system.run(()=>{
   const d=world.getDimension(name);
   for(const type of [SEASON_ENTITY,OIL_ENTITY])for(const entity of d.getEntities({type}))entity.remove();
  }catch(error){warn(error)}
- indexSavedTargets();
+ for(const player of onlinePlayers())addPlacedDimension(player);
  every('a2770_placed_visual_runtime:1',pump,5);
- // Discover imports/command-created saved containers without scanning world blocks.
- every('a2770_placed_visual_runtime:2',indexSavedTargets,400);
 });
