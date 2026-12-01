@@ -70,14 +70,16 @@ function cachedContainer(block,key,type){
  const cached=managedContainers.get(key);
  if(!cached)return undefined;
  const {entity,c}=cached;
- if(cached.type===type&&entity.isValid&&c.isValid!==false){
-  const pos=anchor(block),actual=entity.location;
-  if(entity.dimension.id===block.dimension.id&&Math.hypot(actual.x-pos.x,actual.y-pos.y,actual.z-pos.z)<=.05)return c;
- }
+ try{
+  if(cached.type===type&&entity.isValid&&c.isValid!==false&&entity.getDynamicProperty(STORAGE_OWNER)===cached.owner){
+   const pos=anchor(block),actual=entity.location;
+   if(entity.dimension.id===block.dimension.id&&Math.hypot(actual.x-pos.x,actual.y-pos.y,actual.z-pos.z)<=.05)return c;
+  }
+ }catch{} // Resolve again through the normal ownership and availability checks.
  managedContainers.delete(key);
 }
 function rememberContainer(key,type,entity,c){
- managedContainers.set(key,{type,entity,c});
+ try{managedContainers.set(key,{type,entity,c,owner:entity.getDynamicProperty(STORAGE_OWNER)});}catch{}
  return c;
 }
 function commitNewRecord(block,entity,mark){
