@@ -80,7 +80,7 @@
 
 ### 1.3 已確認可以安全保留的資產
 
-- Java 原作 1.1.1（`breezeth-CN/KaleidoscopeGrilling@9a1acdab`）的素材已逐位元匯入於 `projects/grilling/source_snapshots/`，`source_manifest.json` 有逐檔雜湊與授權。**這是視覺還原的唯一正確來源**，保留。
+- Java 原作 1.1.1（`breezeth-CN/KaleidoscopeGrilling@9a1acdab`）的素材已逐位元匯入於 `assets-src/java/`，`source_manifest.json` 有逐檔雜湊與授權。**這是視覺還原的唯一正確來源**，保留。
 - `development/gameplay_core/fixtures/java-*` 中由 Java 原碼萃取的資料（配方、熱度期限、效果、HUD 尺寸、進食曲線、音效）有價值，**重新整理為 `data/java/` 的單一資料表**後保留（T2.3）。
 - BP/RP UUID、item／block／entity ID、persisted key：涉及保存資料，依 [SAVE-COMPAT](SAVE-COMPAT.md) 驗證實際受影響的讀寫與重啟；不使用逐 ID 鎖或退役登記。
 - 已存在的交易安全觀念（先快照、寫入失敗回滾、不吞物品）：觀念保留，實作收斂到 `core/transaction.js` 一處（T3.2）。
@@ -126,7 +126,7 @@ PR 的實際檢查由 [ci.yml](../.github/workflows/ci.yml) 定義：可載入 J
 /packs/BP/                唯一 canonical behavior pack（P3 由 projects/grilling/gameplay_core/behavior_pack 搬入）
 /packs/RP/                唯一 canonical resource pack
 /data/java/               由 Java 1.1.1 萃取的資料表（recipes, cook_times, effects, foods, seasonings, skewers, oils…）
-/assets-src/java/         Java 原始素材快照（自 projects/grilling/source_snapshots 搬入）＋ source_manifest.json
+/assets-src/java/         Java 原始素材快照（含 source_manifest.json）
 /assets-src/blockbench/   .bbmodel 原始檔（Bedrock 專用模型），由 Blockbench 匯出至 packs/RP
 /tools/                   build.py（打包）、validate.py（靜態驗證）、guards/、ops/（伺服器唯讀／備份工具）、java_extract/
 /tests/unit/              純邏輯測試（node:test）
@@ -305,7 +305,7 @@ python3 tools/guards/growth_ratchet.py check && python3 tools/guards/growth_ratc
 
 **T2.3 萃取 Java 資料表**
 - 執行註記（2026-10-20）：擁有者因目前 CI 仍依賴歷史樹，同意先做 T2.3、再處理 T2.2；此授權不代表已批准 T2.2／T2.4／T2.5 的其餘重排，原驗收條件不變。
-- 步驟：把 `development/gameplay_core/fixtures/java-*.json` 與 `projects/grilling/source_snapshots/` 內的資料（配方、熱度期限、效果、進食曲線、HUD 尺寸、調料顏色、音效對照、碰撞形狀）整理成 `data/java/*.json`，每檔頂端記 `source_commit: 9a1acdab…` 與萃取方法；寫 `tools/java_extract/` 腳本可從上游原碼重新產生（用 `git clone https://github.com/breezeth-CN/KaleidoscopeGrilling`，鎖定 commit）。
+- 步驟：把 `development/gameplay_core/fixtures/java-*.json` 與 `assets-src/java/` 內的資料（配方、熱度期限、效果、進食曲線、HUD 尺寸、調料顏色、音效對照、碰撞形狀）整理成 `data/java/*.json`，每檔頂端記 `source_commit: 9a1acdab…` 與萃取方法；寫 `tools/java_extract/` 腳本可從上游原碼重新產生（用 `git clone https://github.com/breezeth-CN/KaleidoscopeGrilling`，鎖定 commit）。
 - 驗收：`data/java/` 內容可由腳本重現；每個 runtime 用到的 Java 數值都能在這裡找到出處。
 - 不要做：不改 runtime 去讀這些檔（P3 才做）。
 
