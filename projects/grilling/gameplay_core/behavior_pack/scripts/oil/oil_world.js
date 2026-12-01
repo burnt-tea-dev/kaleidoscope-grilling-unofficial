@@ -42,10 +42,22 @@ const OFFSETS={Up:[0,1,0],Down:[0,-1,0],East:[1,0,0],West:[-1,0,0],North:[0,0,-1
 const FLOW_RADIUS=7,MAX_FLOW_INTERVAL=200;
 const stillIntervals=new Map(),dirtyRows=new Set();
 const HORIZ=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
-let registryCache,lastPersistWarning=-1200,dueQueue=new TimedWorkQueue();const sourceIndex=new Map(),sourceSlots=new Map(),claimCells=new Map(),claims=new Map();
+let registryCache,lastPersistWarning=-1200,dueQueue=new TimedWorkQueue();const sourceIndex=new Map(),sourceBuckets=new Map(),sourceSlots=new Map(),claimCells=new Map(),claims=new Map();
+const chunk=(d,x,z)=>d+'|'+Math.floor(x/16)+'|'+Math.floor(z/16);
+function indexSource(row){
+ sourceIndex.set(row.k,row);
+ const key=chunk(row.d,row.x,row.z),bucket=sourceBuckets.get(key)??new Set();
+ bucket.add(row.k);sourceBuckets.set(key,bucket);
+}
+function unindexSource(row){
+ sourceIndex.delete(row.k);
+ const key=chunk(row.d,row.x,row.z),bucket=sourceBuckets.get(key);
+ bucket?.delete(row.k);
+ if(!bucket?.size)sourceBuckets.delete(key);
+}
 function restoreRegistryCache(rows){
- registryCache=rows;sourceIndex.clear();sourceSlots.clear();claimCells.clear();claims.clear();dueQueue=new TimedWorkQueue();stillIntervals.clear();
- for(const [slot,row] of rows.entries()){sourceSlots.set(row.k,slot);sourceIndex.set(row.k,row);addClaims(row);dueQueue.schedule(row.k,row.nextTick??system.currentTick)}
+ registryCache=rows;sourceIndex.clear();sourceBuckets.clear();sourceSlots.clear();claimCells.clear();claims.clear();dueQueue=new TimedWorkQueue();stillIntervals.clear();
+ for(const [slot,row] of rows.entries()){sourceSlots.set(row.k,slot);indexSource(row);addClaims(row);dueQueue.schedule(row.k,row.nextTick??system.currentTick)}
 }
 function dropClaims(row){for(const cell of claimCells.get(row.k)??[]){const set=claims.get(cell);set?.delete(row.k);if(!set?.size)claims.delete(cell)}claimCells.delete(row.k)}
 function addClaims(row){claimCells.set(row.k,[...(row.cells??[])]);for(const cell of row.cells??[]){if(!claims.has(cell))claims.set(cell,new Set());claims.get(cell).add(row.k)}}
@@ -65,7 +77,7 @@ function loadReg(){
   }
  }catch{}
  registryCache=[...byKey.values()];
- for(const [slot,row] of registryCache.entries()){sourceSlots.set(row.k,slot);row.nextTick=0;sourceIndex.set(row.k,row);addClaims(row);dueQueue.schedule(row.k,system.currentTick)}
+ for(const [slot,row] of registryCache.entries()){sourceSlots.set(row.k,slot);row.nextTick=0;indexSource(row);addClaims(row);dueQueue.schedule(row.k,system.currentTick)}
  // Migrate A2.3's aggregate property only after all rows have been recovered.
  if(legacy.length)try{
   for(const row of legacy)setWorldProperty(world,oilSourcePropertyId(row),JSON.stringify(row));
@@ -82,7 +94,7 @@ function persistRow(row){
  const rows=loadReg(),old=sourceIndex.get(normalized.k),i=sourceSlots.get(normalized.k)??-1;
  if(old)dropClaims(old);
  if(i>=0)rows[i]=normalized;else{sourceSlots.set(normalized.k,rows.length);rows.push(normalized);}
- sourceIndex.set(normalized.k,normalized);addClaims(normalized);dueQueue.schedule(normalized.k,normalized.nextTick);
+ indexSource(normalized);addClaims(normalized);dueQueue.schedule(normalized.k,normalized.nextTick);
  Object.assign(row,normalized);return true;
 }
 function removeRow(row){
@@ -90,7 +102,7 @@ function removeRow(row){
  setWorldProperty(world,oilSourcePropertyId(row),undefined);
  if(getWorldProperty(world,oilSourcePropertyId(row))!==undefined)throw Error('oil registry removal');
  const rows=loadReg(),old=sourceIndex.get(row.k),i=sourceSlots.get(row.k)??-1;if(i>=0){const last=rows.pop();if(i<rows.length){rows[i]=last;sourceSlots.set(last.k,i)}}sourceSlots.delete(row.k);
- if(old)dropClaims(old);sourceIndex.delete(row.k);dueQueue.cancel(row.k);
+ if(old)dropClaims(old);unindexSource(row);dueQueue.cancel(row.k);
 }
 function isOil(id){return Object.hasOwn(BLOCK_TO_TYPE,id)}
 function level(block){try{return Number(block.permutation.getState('kaleidoscope_grilling:level')??0)}catch{return 0}}
@@ -122,9 +134,14 @@ function wakeNearbyFlows(dimensionId,{x,y,z}){
  if(!stillIntervals.size)return;
  // Descents retain their horizontal level. The flow can probe one cell
  // below its reachable column, including the cell currently blocking it.
- for(const key of stillIntervals.keys()){
-  const row=sourceIndex.get(key);
-  if(row?.d===dimensionId&&Math.abs(row.x-x)+Math.abs(row.z-z)<=FLOW_RADIUS&&y<=row.y&&y>=row.y-FLOW_CELL_BUDGET)wakeFlow(row);
+ const minX=Math.floor((x-FLOW_RADIUS)/16),maxX=Math.floor((x+FLOW_RADIUS)/16);
+ const minZ=Math.floor((z-FLOW_RADIUS)/16),maxZ=Math.floor((z+FLOW_RADIUS)/16);
+ for(let cx=minX;cx<=maxX;cx++)for(let cz=minZ;cz<=maxZ;cz++){
+  for(const key of sourceBuckets.get(dimensionId+'|'+cx+'|'+cz)??[]){
+   if(!stillIntervals.has(key))continue;
+   const row=sourceIndex.get(key);
+   if(Math.abs(row.x-x)+Math.abs(row.z-z)<=FLOW_RADIUS&&y<=row.y&&y>=row.y-FLOW_CELL_BUDGET)wakeFlow(row);
+  }
  }
 }
 function sourceKeys(rows){return sourceIndex;}
