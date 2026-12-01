@@ -3,18 +3,64 @@ import {nativeDragonHealth} from './dragon_native_health.js';
 import {FX_KEY,activeEffects,effectPayload,milkEffects,totemEffects,TOTEM_CURED_EFFECTS} from './effect_lifecycle_core.js';
 import {updateNumbVisual} from './numb_visual_runtime.js';
 import {PERSISTED_KEY as PersistedKey} from './core/persist_keys.js';
-const snapshots=new WeakMap(),identities=new Map(),dodgeStates=new Map();let identityTick=-1;
+const snapshots=new WeakMap(),identities=new Map(),playerSnapshots=new Map(),dodgeStates=new Map();
+let identityTick=-1;
 const copyEffects=fx=>activeEffects(fx,effectTime());
-function identity(entity){if(identityTick!==system.currentTick){identities.clear();identityTick=system.currentTick}try{if(typeof entity.id==='string')return entity.id}catch{}return undefined;}
-function snapshot(entity){const id=identity(entity);return id===undefined?snapshots.get(entity):identities.get(id);}
-function save(entity,value){const id=identity(entity);if(id===undefined)snapshots.set(entity,value);else identities.set(id,value);}
-function discard(entity){const id=identity(entity);if(id===undefined)snapshots.delete(entity);else identities.delete(id);}
-export function effectTime(){try{return world.getAbsoluteTime()}catch{return system.currentTick}}
-export function readEffects(entity){
- const cached=snapshot(entity);if(cached?.tick===system.currentTick){if(cached.rawReadable!==false)observeDodge(entity,cached.raw);return copyEffects(cached.effects);}
- let raw,value,rawReadable=false;try{raw=entity.getDynamicProperty(FX_KEY);rawReadable=true;value=typeof raw==='string'?JSON.parse(raw):{}}catch{value={}}
- const effects=activeEffects(value,effectTime());if(rawReadable)observeDodge(entity,raw);save(entity,{tick:system.currentTick,raw,effects,rawReadable});return copyEffects(effects);
+function identity(entity){try{if(typeof entity.id==='string')return entity.id}catch{}return undefined;}
+function cache(entity){
+ if(entity.typeId==='minecraft:player')return playerSnapshots;
+ if(identityTick!==system.currentTick){identities.clear();identityTick=system.currentTick;}
+ return identities;
 }
+function snapshot(entity){
+ const id=identity(entity);
+ return id===undefined?snapshots.get(entity):cache(entity).get(id);
+}
+function save(entity,value){
+ const id=identity(entity);
+ const entry={...value,observedAt:effectTime(),nextDeadline:Math.min(Infinity,...Object.values(value.effects).map(effect=>effect.until))};
+ if(id===undefined)snapshots.set(entity,entry);else cache(entity).set(id,entry);
+ return entry;
+}
+function discard(entity){
+ const id=identity(entity);
+ if(id===undefined)snapshots.delete(entity);else cache(entity).delete(id);
+}
+export function forgetPlayerEffectSnapshot(playerId){playerSnapshots.delete(playerId);}
+export function effectTime(){try{return world.getAbsoluteTime()}catch{return system.currentTick}}
+
+function refreshEffects(entity,cached){
+ const time=effectTime(),tick=system.currentTick;
+ let raw;
+ try{raw=entity.getDynamicProperty(FX_KEY);}
+ catch{return save(entity,{tick,raw,effects:{},rawReadable:false});}
+ if(cached?.rawReadable&&raw===cached.raw&&time>=cached.observedAt&&time<cached.nextDeadline){
+  cached.tick=tick;
+  return cached;
+ }
+ let value;
+ try{value=typeof raw==='string'?JSON.parse(raw):{};}catch{value={};}
+ const effects=activeEffects(value,time),dodge=dodgeDescriptor(raw)??null;
+ let needsWrite=true;
+ try{needsWrite=effectPayload(effects,time)!==raw;}catch{}
+ return save(entity,{tick,raw,effects,dodge,rawReadable:true,needsWrite});
+}
+
+export function readEffects(entity){
+ const cached=snapshot(entity);
+ const entry=cached?.tick===system.currentTick?cached:refreshEffects(entity,cached);
+ if(entry.rawReadable!==false)observeDodge(entity,entry.raw,entry.dodge);
+ return copyEffects(entry.effects);
+}
+
+export function updatePlayerEffectSnapshot(player){
+ const entry=refreshEffects(player,snapshot(player));
+ if(entry.rawReadable===false)return entry.effects;
+ observeDodge(player,entry.raw,entry.dodge);
+ if(entry.needsWrite)try{writeEffects(player,entry.effects);}catch{}
+ return entry.effects;
+}
+
 export function writeEffects(entity,value,{refreshProjectileDodge=false,expectedRaw}={}){
  const effects=activeEffects(value,effectTime()),raw=effectPayload(effects,effectTime());
  let old=snapshot(entity);if(old?.tick!==system.currentTick){readEffects(entity);old=snapshot(entity)}
@@ -40,7 +86,7 @@ export function writeEffects(entity,value,{refreshProjectileDodge=false,expected
  if(refreshProjectileDodge)renewDodge(entity);
  if(!refreshProjectileDodge&&before&&before.until<=effectTime()&&!effects.projectile_dodge&&state)preserveDodge(entity,actual,state.generation,before);
  else observeDodge(entity,actual);
- save(entity,{tick:system.currentTick,raw:actual,effects,rawReadable:true});return copyEffects(effects);
+ save(entity,{tick:system.currentTick,raw:actual,effects,dodge:dodgeDescriptor(actual)??null,rawReadable:true,needsWrite:false});return copyEffects(effects);
 }
 export function clearEffects(entity,{milk=false}={}){
  if(readEffects(entity).dragon_blood)nativeDragonHealth(entity,undefined);
@@ -91,9 +137,9 @@ function dodgeDescriptor(raw){
  return descriptorValue&&{...descriptorValue};
 }
 const dodgeKey=effect=>effect?effect.until+'|'+effect.amp:'';
-function observeDodge(entity,raw){
+function observeDodge(entity,raw,effect=dodgeDescriptor(raw)){
  const id=identity(entity);if(id===undefined)return undefined;
- const effect=dodgeDescriptor(raw),rawKey=dodgeKey(effect),old=dodgeStates.get(id),time=dodgeClock();
+ const rawKey=dodgeKey(effect),old=dodgeStates.get(id),time=dodgeClock();
  if(!old&&!effect)return undefined;
  if(!old||old.rawKey!==rawKey){const state={generation:{},rawKey,effect,observedTime:Number.isFinite(time)?time:undefined};dodgeStates.set(id,state);return state;}
  if(Number.isFinite(time))old.observedTime=Number.isFinite(old.observedTime)?Math.max(old.observedTime,time):time;
@@ -118,7 +164,7 @@ export function readProjectileDodgeState(entity){
  const time=projectileDodgeTime(),raw=entity.getDynamicProperty(FX_KEY),state=observeDodge(entity,raw);
  if(state)state.observedTime=Number.isFinite(state.observedTime)?Math.max(state.observedTime,time):time;
  const effects=activeEffects(typeof raw==='string'?JSON.parse(raw):{},time);
- save(entity,{tick:system.currentTick,raw,effects});
+ save(entity,{tick:system.currentTick,raw,effects,dodge:dodgeDescriptor(raw)??null,rawReadable:true,needsWrite:effectPayload(effects,time)!==raw});
  const actual=dodgeDescriptor(raw);
  return state?{generation:state.generation,effect:state.effect&&{...state.effect},observedTime:state.observedTime,active:!!actual&&actual.until>state.observedTime}:undefined;
 }
@@ -139,6 +185,6 @@ export function debitProjectileDodge(entity,expected,ticks){
   if(effectPayload(actualEffects,time)!==wanted){return {ok:false,state:observeDodge(entity,actual),error:writeError??Error('Projectile dodge debit readback differs')};}
   const committed=preserveDodge(entity,actual,expected.generation,next);
   if(!committed)return {ok:false,state:observeDodge(entity,actual),error:Error('Projectile dodge generation changed during debit')};
-  save(entity,{tick:system.currentTick,raw:actual,effects:actualEffects,rawReadable:true});return {ok:true,state:committed};
+  save(entity,{tick:system.currentTick,raw:actual,effects:actualEffects,dodge:dodgeDescriptor(actual)??null,rawReadable:true,needsWrite:actual!==wanted});return {ok:true,state:committed};
  }catch(error){discard(entity);return {ok:false,state,error};}
 }

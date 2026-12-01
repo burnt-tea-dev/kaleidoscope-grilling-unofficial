@@ -1,6 +1,6 @@
 import {readPlayerControl} from '../core/player_props.js';
 import {onScriptEvent} from '../core/events.js';
-import {readEffects,writeEffects,cureTotemEffects} from "../effect_state_runtime.js";
+import {readEffects,writeEffects,cureTotemEffects,forgetPlayerEffectSnapshot,updatePlayerEffectSnapshot} from "../effect_state_runtime.js";
 import {now} from "../core/actions.js";
 import {FX_KEY,mergeEffectApplication} from "../effect_lifecycle_core.js";
 import {canonicalFoodId} from "../eating_profile_ids.js";
@@ -225,9 +225,8 @@ function tundraFactor(id){if(id==='minecraft:blue_ice')return 1.1055;if(['minecr
 
 
 function tickPlayerEffects(p){
-const fx=readFx(p);
+ const fx=updatePlayerEffectSnapshot(p);
   if(system.currentTick%10===0&&fx.invincible)invincibleAmbientFeedback(p);
-  writeFx(p,fx);
   const hunger=fx.vigor?p.getComponent('minecraft:player.hunger'):undefined,sat=fx.vigor?p.getComponent('minecraft:player.saturation'):undefined;
   if(fx.vigor&&hunger&&sat){const prev=VIGOR_LAST.get(p.id);if(p.isSprinting&&prev){if(hunger.currentValue<prev.hunger)hunger.setCurrentValue(prev.hunger);if(sat.currentValue<prev.sat)sat.setCurrentValue(prev.sat)}VIGOR_LAST.set(p.id,{hunger:hunger.currentValue,sat:sat.currentValue})}else VIGOR_LAST.delete(p.id);
   const sneak=!!p.isSneaking,was=SNEAK_LAST.get(p.id)??false;if(sneak&&!was&&fx.flatulence){p.applyImpulse({x:0,y:.75,z:0});const dimension=p.dimension;interactionParticleBurst(dimension,p.location,'flatulence');try{const origin=flatulenceSoundOrigin(p);if(origin){const pitch=flatulenceSoundPitch();if(pitch!==undefined)dimension.playSound(FLATULENCE_SOUND_ID,origin,{volume:1,pitch})}}catch{}}SNEAK_LAST.set(p.id,sneak);
@@ -240,7 +239,9 @@ const fx=readFx(p);
   updateNumbVisual(p,!!fx.numb&&!hasFoodUse(p.id)&&!(readPlayerControl(p,'season_phase')>0),system.currentTick);
 }
 function forgetEffectMovement(id){VIGOR_LAST.delete(id);SNEAK_LAST.delete(id);}
+world.afterEvents.playerSpawn.subscribe(({player})=>{forgetPlayerEffectSnapshot(player.id);forgetDragonHealth(player.id);});
 function forgetPlayerEffects(id){
+ forgetPlayerEffectSnapshot(id);
  forgetEffectMovement(id);forgetProjectileDodge(id);forgetHeavyMetalRescue(id);
  forgetDragonHealth(id);forgetNumbVisual(id);
 }
