@@ -31,7 +31,7 @@ async function fixture() {
  const f = createFixture();
  f.tx = await f.load('rack_transactions.js');
  f.state = await f.load('rack/rack_state_adapter.js');
- f.automation = await f.load('rack/rack_automation_api.js');
+ f.automation = await f.load('../host-extensions/src/rack/rack_automation_api.js');
  f.codec = await f.load('rack/rack_item_codec.js');
  f.storage = await f.load('core/storage.js');
  await f.load('rack/advanced_rack_runtime.js');

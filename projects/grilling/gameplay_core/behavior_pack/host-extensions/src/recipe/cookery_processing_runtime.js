@@ -1,4 +1,4 @@
-import {onScriptEvent} from '../core/events.js';
+import {onScriptEvent} from '../../../scripts/core/events.js';
 import {system} from '@minecraft/server';
 import {KC_READY_EVENT,KC_PING_EVENT,KC_REGISTER_EVENT,SOURCE,recipesForReady} from './cookery_processing_core.js';
 

@@ -1,11 +1,11 @@
-import {planRackInsert,commitRackTransfer} from '../rack_transactions.js';
-import {slotWrite,remainderOf} from '../rack_transfer_plan.js';
+import {planRackInsert,commitRackTransfer} from '../../../scripts/rack_transactions.js';
+import {slotWrite,remainderOf} from '../../../scripts/rack_transfer_plan.js';
 import {
  ADVANCED_RACK_BLOCK_ID,RACK_COMPARTMENTS,rackCanPlace,rackCanonicalFilter,rackFilterMatches
-} from './advanced_rack_core.js';
+} from '../../../scripts/rack/advanced_rack_core.js';
 import {
  rackContainer,readRackFilters,writeRackFilters,syncRackDisplay
-} from './rack_state_adapter.js';
+} from '../../../scripts/rack/rack_state_adapter.js';
 
 function tags(stack){try{return stack?.getTags?.()??[]}catch{return []}}
 function cloneAmount(stack,amount){const out=stack.clone();out.amount=amount;return out}

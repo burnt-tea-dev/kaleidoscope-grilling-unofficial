@@ -1,6 +1,6 @@
 /** Pure Java recipe/state regressions. No Bedrock, player or inventory adapter. */
 import assert from 'node:assert/strict';
-import * as core from '../../projects/grilling/gameplay_core/behavior_pack/scripts/host_api/pot_api_core.js';
+import * as core from '../../projects/grilling/gameplay_core/behavior_pack/host-extensions/src/host_api/pot_api_core.js';
 import * as foods from '../../projects/grilling/gameplay_core/behavior_pack/scripts/food/wok_food_core.js';
 const exact=foods.wokRecipes(),flex=foods.flexWokRecipes(),pork=exact.find(recipe=>recipe.result===foods.HOUTTUYNIA_PORK_ID);
 const data=items=>({oil:true,oilTicks:1200,items:[...items],started:false,grillingOutputEpoch:7,grillingPot:core.newJavaPot(7)});
