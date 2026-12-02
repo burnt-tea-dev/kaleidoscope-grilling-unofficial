@@ -1,8 +1,8 @@
-import {getWorldProperty,setWorldProperty} from '../core/persist.js';
+import {getWorldProperty} from '../core/persist.js';
 import {onExplosion} from '../core/events.js';
-import {breakDisposition,brush,canExtract,canInsert,flip,initialState,light,normalizeState,outputKind,season,tickState} from "../core_logic.js";
+import {breakDisposition,brush,canExtract,canInsert,flip,initialState,light,outputKind,season,tickState} from "../core_logic.js";
 import {EnchantmentType,ItemStack,system,world} from "@minecraft/server";
-import {grillStateKey as stateKey,occupiedGrillSlots as occupied,readGrillState as readState} from "./grill_state_adapter.js";
+import {clearGrillState as clearState,flushGrillState,occupiedGrillSlots as occupied,readGrillState as readState,storeGrillState} from "./grill_state_adapter.js";
 import {LinkedInventoryUnavailable,peekStationContainer,quarantineStation,retireEmptyStationContainer,stationContainer,storageKey as stationStorageKey,StorageUnavailable} from "../core/storage.js";
 import {hasSolidTop} from "../blockSupport.js";
 import {SEASONING_MAX_USES,SEASONING_USES_KEY as SEASON_USES_KEY} from "../seasoning/seasoning_contract_core.js";
@@ -42,11 +42,9 @@ let missingStorageWindow=-1;
 
 const OIL_TYPES=Object.freeze({canola:{heatTicks:1200},secret_chili:{heatTicks:12000},premium_chili:{heatTicks:24000}});
 
-function writeTickState(block,before,next){
- const state=normalizeState(next),beforeState=normalizeState(before);
- const same=beforeState.phase===state.phase&&beforeState.phaseTicks===state.phaseTicks&&beforeState.flips===state.flips&&beforeState.flipCooldown===state.flipCooldown&&beforeState.seasoned===state.seasoned&&beforeState.failed===state.failed&&beforeState.heatTicks===state.heatTicks&&beforeState.lit===state.lit&&beforeState.seasonings.length===state.seasonings.length&&beforeState.seasonings.every((x,i)=>x===state.seasonings[i]);
- if(!same)setWorldProperty(world,stateKey(block),JSON.stringify(state));
- // Java updateShape changes LEGGED when support below changes. Keep that visual/support sync live even on an otherwise idle grill.
+function writeTickState(block,next){
+ const state=storeGrillState(block,next);
+ // Support changes can alter the legs even when the cooking state is idle.
  syncGrillPermutation(block,state);
  return state;
 }
@@ -83,9 +81,10 @@ function syncGrillPermutation(block,state){
  }catch{}
 }
 
-function writeState(block,s){const state=normalizeState(s);setWorldProperty(world,stateKey(block),JSON.stringify(state));syncGrillPermutation(block,state)}
-
-function clearState(block){setWorldProperty(world,stateKey(block))}
+function writeState(block,value){
+ const state=storeGrillState(block,value,{immediate:true});
+ syncGrillPermutation(block,state);
+}
 
 function clearContainer(block){const c=inv(block);if(c)for(let i=0;i<3;i++)c.setItem(i,undefined)}
 
@@ -273,6 +272,7 @@ function commitGrillFlip(block,beforeState,nextState){
 
 function handleGrill(block,player,hand='main'){
  if(!block?.isValid||block.typeId!==GRILL_ID)return;let state=readState(block);const held=heldByHand(player,hand),id=canonicalFoodId(held?.typeId),n=occupied(block);
+ flushGrillState(block,state);
  if(missingGrills.size)missingGrills.delete(stationStorageKey(block));
  if(id==='minecraft:flint_and_steel'){
   if(!state.lit){
@@ -363,7 +363,7 @@ function tickGrill(block){
  try{
   const before=readState(block),count=occupied(block),result=tickState(before,count,1);
   if(result.events.some(x=>x.kind==='burn_to_charcoal')){burnGrillContents(block,before,result.state);return;}
-  audioState=writeTickState(block,before,result.state);audioOccupied=count;
+  audioState=writeTickState(block,result.state);audioOccupied=count;
   if(now%4===0)grillAmbientParticles(block,audioState.lit);
  }catch(error){
   clearAudio=error instanceof StorageUnavailable;

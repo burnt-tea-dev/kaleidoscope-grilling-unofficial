@@ -2,7 +2,7 @@
 
 ## 來源與輸出分離
 
-原始快照以 Git blob／SHA-256 核對；父模型合併後保存到 `reports/resolved_models/`。內壁處理另存 `reports/export_surfaces/`，不更改來源。編輯 `.bbmodel` 和目標 `.geo.json` 根據同一顯式轉換規格生成，再由不調用轉換器的 `audit_multiview.py` 獨立讀取真實 .geo 驗證。
+原始模型和貼圖在 [`assets-src/java/`](../../../assets-src/java/)，Git blob、SHA-256 與來源網址見 [素材清單](../../../assets-src/java/source_manifest.json)。現行 Bedrock 模型及貼圖在 [`gameplay_core/resource_pack/`](../gameplay_core/resource_pack/)。以下記錄早期模型的轉換約定，實際輸出以現行資源包檔案為準。
 
 ## 座標和 UV
 
@@ -20,7 +20,7 @@ Java 0–16 方塊座標轉為 Bedrock 中心座標；x 軸映射遵從固定 Bl
 
 局部結構／引用／數值測試不是完整官方 schema 驗證。有向面集合容差1e-7，保持面繞序與頂點UV對應；只忽略等價的循環起始頂點，不忽略反繞序。原模型與輸出模型分別讀取，使用同一套離線渲染器比較八角度。這不是雙引擎比較。玻璃採近似透明排序，所有引擎材質、姿態、動畫与導入均留待後續。
 
-實際觀察見 `MULTIVIEW-REVIEW.zh-TW.md`。先前A1.1的技術說明另存 `CONVERSION-A11-history.zh-TW.md`，其中「大缸仍阻擋」已由本批顯式拆面規則取代。
+早期的多視角比較屬於離線模型檢查。實際基岩版的材質、姿態和動畫需要在客戶端觀察。
 
 ## 一手技術依據
 
@@ -34,9 +34,6 @@ Java 0–16 方塊座標轉為 Bedrock 中心座標；x 軸映射遵從固定 Bl
 
 `metadata_warnings`報告無法解析的粒子別名，但不以未使用的粒子別名冒充身體貼圖失敗。蘑菇原作`particle="#"`保留，5個分支明列警告。這不是允許身體缺圖：實際面的缺圖／缺引用仍阻擋。
 
-`tests/test_a14.py`包含半轉不改來源、重複執行冪等、反向矩形、非法旋轉阻擋、故意丟失半轉反例，以及舊250份模型／編輯檔／圖集位元組不變檢查。
-
-
 ## A1.7 原生直角面 UV 路徑
 
 顯式 opt-in 的新規格保留 90°／270° 面旋轉，匯出 `uv_rotation`，僅有此欄位的模型升為 1.21.0；.bbmodel 同時保存面 rotation。半轉仍走既有反向端點方案，所以老模型位元組不變。未驗證混合內壁拆面／quarter-turn 的組合繼續阻擋。
@@ -48,4 +45,4 @@ Java 0–16 方塊座標轉為 Bedrock 中心座標；x 軸映射遵從固定 Bl
 
 ## A1.8 原始來源與 BOM
 
-建置器以 utf-8-sig 讀取上游 JSON，來源原始 BOM 不刪改。來源 audit 改為另行讀取 pinned snapshots／父模型，不依賴 builder 的 reports/resolved_models。原始父鏈、原 PNG、實際 geo/atlas 與audit程式均納入輸入雜湊。獨立性仍受共用面頂點慣例與光柵器限制。骨肉相連僅十個需要原生直角 UV 的候選用1.21.0；其餘新檔仍1.16.0，旧輸出原位元組不變。
+建置器以 utf-8-sig 讀取上游 JSON，來源原始 BOM 不刪改。早期離線對照直接從固定來源讀父模型和 PNG，與轉換後的 geometry 和圖集比較。對照仍受共用面頂點慣例與光柵器限制。骨肉相連僅十個需要原生直角 UV 的候選用1.21.0；其餘新檔仍1.16.0，旧輸出原位元組不變。

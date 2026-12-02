@@ -1,6 +1,6 @@
 # Kaleidoscope Grilling Gameplay Core
 
-本分支 canonical runtime：**A2.8.129 Shared HUD Catalog Repair**。見 [本批修復與驗證邊界](../../../docs/STATUS-A2.8.129.md)；歷史版本紀錄保留供追溯。
+目前版本與相依以 [baseline.json](../../../baseline.json) 為準，現行組包流程見 [發布說明](../../../docs/RELEASING.md)。下文保留舊版開發紀錄供追溯。
 
 這個目錄下的 `behavior_pack/` 與 `resource_pack/` 是目前真正要編譯、驗證與打包的來源。歷史 `development/gameplay_core/aXX*`、`verify_aXX*` 與已封存的版本 workflow 保留作追溯；**不要再從舊 augment/workflow 生成回來覆寫 canonical runtime**。
 
@@ -54,4 +54,4 @@ A2.0～A2.7.60 的 65 條版本化 `gameplay-core-a*.yml` 原 blob 保存在 `do
 
 Node／Python／Dash／CI 只能證明規則、語法、資源引用、編譯與打包；**不能證明 Minecraft/BDS 實機、Android 畫面、透明排序、動畫與多人可靠性**。A2.7.66 的 15 項 runtime 測試使用模擬 Minecraft API；各項實機旗標仍為 false。
 
-`reports/build.json` 是早期歷史基線。當前變更請讀 `reports/a2766-seasoning-state-completion.json` 與 `docs/STATUS-A2.7.66.md`。
+`reports/build.json` 與 `reports/a2766-seasoning-state-completion.json` 是早期報告，保留於 Git 歷史。

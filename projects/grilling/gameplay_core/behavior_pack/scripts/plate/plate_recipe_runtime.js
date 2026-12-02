@@ -1,4 +1,5 @@
-import {getWorldProperty,getWorldPropertyIds,setWorldProperty} from '../core/persist.js';
+import {getWorldProperty} from '../core/persist.js';
+import {indexWorldProperties,setWorldProperty} from '../core/persist_index.js';
 import {PERSISTED_KEY as PersistedKey} from '../core/persist_keys.js';
 import {onBeforeBlockBreak,onAfterBlockBreak,onExplosion} from '../core/events.js';
 import {onBlockInteraction} from '../core/events.js';
@@ -265,8 +266,9 @@ function recoverRecipeDelivery(block){
  }
  return recipeTransaction(block,[recipePropertyStep(key,saved,undefined),...(block.typeId===RECIPE_BLOCK_ID?[recipeRemovalStep(block)]:[]),recipePropertyStep(receiptKey,raw,undefined)]);
 }
+const recipeDeliveries=indexWorldProperties(world,key=>key.startsWith(RECIPE_PREFIX)&&key.endsWith('_delivery'));
 function recoverRecordedRecipeDeliveries(){
- for(const key of getWorldPropertyIds(world))if(key.startsWith(RECIPE_PREFIX)&&key.endsWith('_delivery'))try{
+ for(const key of [...recipeDeliveries])try{
   const receipt=JSON.parse(String(getWorldProperty(world,key)));
   if(receipt?.phase!=='credited'||typeof receipt.dimension!=='string'||!['x','y','z'].every(axis=>Number.isSafeInteger(receipt.location?.[axis])))continue;
   const block=world.getDimension(receipt.dimension).getBlock(receipt.location);

@@ -1,4 +1,5 @@
-import {getWorldProperty,setWorldProperty,parseWorldJson,stringifyWorldJson} from './core/persist.js';
+import {getWorldProperty,parseWorldJson,stringifyWorldJson} from './core/persist.js';
+import {indexWorldProperties,setWorldProperty,worldPropertyIndexReady} from './core/persist_index.js';
 import {onScriptEvent} from './core/events.js';
 /** Server-script API. No polling inference, item delivery, player impersonation or vanilla worldgen scan. */
 import {world,system,BlockPermutation} from '@minecraft/server';
@@ -16,7 +17,15 @@ const REGISTRY_KEY=PersistedKey.INTEGRATION_REGISTRY,JOURNAL_PREFIX=PersistedKey
 let ready=false,storageFault='',ledgerFault='';
 const write=(key,value)=>{const bytes=stringifyWorldJson(value);if(utf8Bytes(bytes)>30000)throw Error('API storage capacity');setWorldProperty(world,key,bytes);if(getWorldProperty(world,key)!==bytes)throw Error('API storage readback');};
 const read=key=>parseWorldJson(getWorldProperty(world,key));
+const touchedChunks=indexWorldProperties(world,key=>key.startsWith(TOUCHED_PREFIX));
 const chunkKey=(x,z)=>TOUCHED_PREFIX+Math.floor(x/16)+','+Math.floor(z/16);
+function wasTouched(key){
+ if(touchedChunks.has(key))return true;
+ // A startup scan in progress cannot yet establish that a chunk is untouched.
+ if(worldPropertyIndexReady(world)||getWorldProperty(world,key)===undefined)return false;
+ touchedChunks.add(key);
+ return true;
+}
 function targetSlot(target){
  if(!target||!Number.isInteger(target.slot)||target.slot<0)throw Error('output slot schema');
  let container;
@@ -63,7 +72,7 @@ function replaceFortress(request){
  producerFor(request.producerId,'fresh_fortress');
  return commitOperation(request,()=>{
   const batch=normalizeFreshFortress(request.generation,Number(world.getAbsoluteTime())),dimension=world.getDimension(batch.dimensionId);
-  if(getWorldProperty(world,chunkKey(batch.positions[0].x,batch.positions[0].z))!==undefined)throw Error('generated chunk already touched by a player');
+  if(wasTouched(chunkKey(batch.positions[0].x,batch.positions[0].z)))throw Error('generated chunk already touched by a player');
   const changes=[];for(const position of batch.positions){
    const block=dimension.getBlock(position);if(block?.typeId!=='minecraft:nether_wart'||dimension.getBlock({...position,y:position.y-1})?.typeId!=='minecraft:soul_sand')throw Error('generated wart evidence changed');
    const age=block.permutation.getState('age');if(![0,1,2,3].includes(age))throw Error('native wart age');
@@ -104,5 +113,5 @@ onScriptEvent('integration_api_runtime.js:0',event=>{
 });
 // Whole touched chunks are excluded; no existing farm is inferred from nearby bricks or scans.
 for(const name of ['playerPlaceBlock','playerBreakBlock'])world.afterEvents[name].subscribe(e=>{
- if(e.block?.dimension.id==='minecraft:nether')try{const key=chunkKey(e.block.x,e.block.z);if(getWorldProperty(world,key)===undefined){setWorldProperty(world,key,true);if(getWorldProperty(world,key)!==true)throw Error('touched-chunk readback');}}catch(error){ledgerFault='player touched-chunk ledger unavailable';console.warn('[Grilling integration API] '+error)}
+ if(e.block?.dimension.id==='minecraft:nether')try{const key=chunkKey(e.block.x,e.block.z);if(!wasTouched(key)){setWorldProperty(world,key,true);if(getWorldProperty(world,key)!==true)throw Error('touched-chunk readback');}}catch(error){ledgerFault='player touched-chunk ledger unavailable';console.warn('[Grilling integration API] '+error)}
 });

@@ -95,15 +95,15 @@ def build_payload(s):
     return out
 
 def encode_messages(payload):
-    """Use the runtime publisher's encoder; keep packet rules in one implementation."""
+    """Encode the packet stream at generation time."""
     code=("import {pathToFileURL} from 'node:url';"
           "const root=process.argv[1],chunks=[];"
           "for await (const chunk of process.stdin) chunks.push(chunk);"
           "const payload=JSON.parse(Buffer.concat(chunks).toString('utf8'));"
-          "const publisher=await import(pathToFileURL(root+'/publisher.js').href);"
+          "const publisher=await import(pathToFileURL(root+'/grilling_guide_encoder.mjs').href);"
           "process.stdout.write(JSON.stringify(publisher.encodeMessages(payload)));" )
     raw=json.dumps(payload,ensure_ascii=False,separators=(',',':'))
-    result=subprocess.run(['node','--input-type=module','-e',code,str(BP/'scripts/guide')],
+    result=subprocess.run(['node','--input-type=module','-e',code,str(ROOT/'tools')],
                           input=raw,text=True,encoding='utf-8',capture_output=True,check=True)
     messages=json.loads(result.stdout)
     if not messages or len(messages)<3 or messages[0].get('id')!='kaleidoscope_cookery:guidebook_begin' or messages[-1].get('id')!='kaleidoscope_cookery:guidebook_end':

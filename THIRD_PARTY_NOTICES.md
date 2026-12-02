@@ -9,7 +9,7 @@ This repository is an unofficial Bedrock adaptation. It contains multiple indepe
 - **Arbousier1/KaleidoscopeGrilling** — selected missing grill source assets preserved with the original fork notice: https://github.com/Arbousier1/KaleidoscopeGrilling
 - **Senluo Bedrock Core** — shared Bedrock adapters and helpers: https://github.com/burnt-tea-dev/senluo-bedrock-core
 
-Exact source revisions, paths, per-file hashes, conversion operations and attribution are recorded in `projects/grilling/ATTRIBUTION.md`, `source_manifest.json` files and the pinned source/compatibility records. These records are provenance evidence, not a substitute for the applicable license terms.
+Exact source revisions, paths, per-file hashes, conversion operations and attribution are recorded in `projects/grilling/ATTRIBUTION.md`, `assets-src/java/source_manifest.json` and the pinned source/compatibility records. These records are provenance evidence, not a substitute for the applicable license terms.
 
 ## License map
 

@@ -1,7 +1,9 @@
 // Compose feature owners; gameplay stays in their modules.
-import {world} from '@minecraft/server';
+import {system,world} from '@minecraft/server';
 import {configureItemDataWorld} from './core/persist.js';
+import {startWorldPropertyIndex} from './core/persist_index.js';
 configureItemDataWorld(world);
+system.run(()=>startWorldPropertyIndex(world,system));
 import './java_eating_projection_items.js';
 import './failure_skewer_projection.js';
 import './raw_one_projection.js';
@@ -19,15 +21,7 @@ import './oil/oil_machine_runtime.js';
 import './recipe/cookery_host_recipes_runtime.js';
 import './oil/typed_oil_pot_block_runtime.js';
 import './oil/offhand_oil_fill_runtime.js';
-import './hud/crosshair_hud_runtime.js';
-import './hud/oil_pot_hud_provider.js';
-import './hud/grill_hud_provider.js';
-import './hud/oil_press_hud_provider.js';
-import './hud/big_vat_hud_provider.js';
-import './hud/seasoning_hud_provider.js';
-import './hud/skewer_plate_hud_provider.js';
 import './rack/advanced_rack_runtime.js';
-import './hud/skewer_recipe_hud_provider.js';
 import './food/sweet_potato_runtime.js';
 import './world/chicken_acquisition_runtime.js';
 import './recipe/remaining_knife_drops_runtime.js';

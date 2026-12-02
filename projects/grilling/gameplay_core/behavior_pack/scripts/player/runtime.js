@@ -15,7 +15,7 @@ import {forgetProjectileDodge} from "../projectile_dodge_runtime.js";
 import {forgetHeavyMetalRescue} from "../heavy_metal_damage_runtime.js";
 import {clearEffects} from "../effect_state_runtime.js";
 import {forgetNumbVisual} from "../numb_visual_runtime.js";
-import {captureWritableHand,getMainHand as heldMain} from "../core/player_io.js";
+import {captureWritableHand,getMainHand as heldMain,getOffHand} from "../core/player_io.js";
 import {tickGrillDisplay} from "../grill_visual_runtime.js";
 import {onBlockInteraction} from "../core/events.js";
 import {tryScheduleBeefBoardOverride} from "../recipe/beef_board_runtime.js";
@@ -70,7 +70,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe(e=>{
 // Stable Script API placement capture, including all materialized seasoning IDs.
 system.beforeEvents.startup.subscribe(({blockComponentRegistry})=>{
  blockComponentRegistry.registerCustomComponent('kaleidoscope_grilling:grill_tick',{onTick({block}){tickGrillDisplay(block,tickGrill(block))},onPlayerInteract:handleNativeGrillInteraction});
- blockComponentRegistry.registerCustomComponent('kaleidoscope_grilling:grill_legs_tick',{onTick(e){try{const above=e.block.above();if(above&&above.typeId!==GRILL_ID)e.block.setType('minecraft:air')}catch{}}});
  blockComponentRegistry.registerCustomComponent('senluo:grilling_bottle_place',{beforeOnPlayerPlace:scheduleNativeBottlePlacement,onTick(e){try{tickNativeBottleSupport(e.block)}catch(error){console.warn('[Grilling bottle support recovery] '+error)}}});
 });
 
@@ -111,7 +110,17 @@ function handleBlockInteraction(e){
 // Transfer bottle routing ahead of hand-only item actions. The general route
 // excludes these targets, so a single bottle gesture has only one block owner.
 onBlockInteraction('seasoning_bottle',handleBlockInteraction,{priority:0,blocks:SEASONING_BLOCK_IDS});
-onBlockInteraction('main',e=>{if(!isSeasoningBlock(e.block.typeId))handleBlockInteraction(e)},{priority:100});
+const isGrilling=id=>id?.startsWith('kaleidoscope_grilling:')===true;
+onBlockInteraction('main',e=>{
+ const blockId=e.block.typeId,itemId=e.itemStack?.typeId;
+ if(!isGrilling(blockId)&&!isGrilling(itemId)){
+  const offhandId=getOffHand(e.player)?.typeId;
+  const canThread=offhandId==='minecraft:stick'&&!e.player.isSneaking;
+  const canSort=e.player.isSneaking&&!itemId&&STORAGE_SORT_BLOCKS.has(blockId);
+  if(!isGrilling(offhandId)&&!canThread&&!canSort&&!(itemId===undefined&&isGrilling(heldMain(e.player)?.typeId)))return;
+ }
+ if(!isSeasoningBlock(blockId))handleBlockInteraction(e);
+},{priority:100});
 
 // Keep the input/native pairing: the placer has no item or hand of its own.
 onBlockInteraction('bottle_placement_input',captureBottlePlacementInput,{observe:true});

@@ -1,4 +1,5 @@
-import {getWorldProperty,setWorldProperty} from './persist.js';
+import {getWorldProperty} from './persist.js';
+import {setWorldProperty} from './persist_index.js';
 /** Persistent native ItemStacks for Grilling-owned stations and placed seasoning bottles.
  * The ledger belongs to this BP. It never reads Cookery's private properties.
  * Helpers are inventories, NOT disposable visual entities. Never regenerate a
@@ -13,6 +14,7 @@ export const STORAGE_TYPES=Object.freeze({
  'kaleidoscope_grilling:advanced_rack_block':Object.freeze({slots:9,entity:'kaleidoscope_grilling:inventory_rack_v1'}),
  'kaleidoscope_grilling:seasoning_bottle':Object.freeze({slots:4,entity:'kaleidoscope_grilling:inventory_seasoning_v1'})
 });
+const managedContainers=new Map();
 const storageType=id=>/^kaleidoscope_grilling:seasoning_bottle_[1-4]$/.test(id)?'kaleidoscope_grilling:seasoning_bottle':id;
 export class StorageUnavailable extends Error {
  constructor(reason){super('Grilling storage unavailable: '+reason);this.name='StorageUnavailable';}
@@ -27,8 +29,7 @@ export function storageKey(block){
  return STORAGE_PREFIX+block.dimension.id+'/'+x+'/'+y+'/'+z;
 }
 const anchor=block=>({x:block.location.x+.5,y:block.location.y+.25,z:block.location.z+.5});
-function readRecord(block){
- const key=storageKey(block),raw=getWorldProperty(world,key);
+function readRecord(block,key=storageKey(block),raw=getWorldProperty(world,key)){
  if(raw===undefined)return undefined;
  if(typeof raw!=='string')fail('invalid ledger type');
  let r;try{r=JSON.parse(raw)}catch{fail('invalid ledger JSON')}
@@ -65,17 +66,38 @@ function resolve(block,r,rebind=true){
  }
  return {entity,c:container(entity,r,block)};
 }
+function cachedContainer(block,key,type,raw){
+ const cached=managedContainers.get(key);
+ if(!cached)return undefined;
+ const {entity,c}=cached;
+ try{
+  if(cached.raw===raw&&cached.type===type&&entity.isValid&&c.isValid!==false&&entity.getDynamicProperty(STORAGE_OWNER)===cached.owner){
+   const pos=anchor(block),actual=entity.location;
+   if(entity.dimension.id===block.dimension.id&&Math.hypot(actual.x-pos.x,actual.y-pos.y,actual.z-pos.z)<=.05)return c;
+  }
+ }catch{} // Resolve again through the normal ownership and availability checks.
+ managedContainers.delete(key);
+}
+function rememberContainer(key,type,entity,c){
+ try{
+  const raw=getWorldProperty(world,key),owner=entity.getDynamicProperty(STORAGE_OWNER);
+  managedContainers.set(key,{type,entity,c,raw,owner});
+ }catch{}
+ return c;
+}
 function commitNewRecord(block,entity,mark){
  const r={...mark,entity:entity.id};
  const c=container(entity,r,block);
  setWorldProperty(world,r.key,JSON.stringify(r));
  if(getWorldProperty(world,r.key)!==JSON.stringify(r))fail('ledger commit not confirmed');
- return c;
+ return rememberContainer(r.key,r.block,entity,c);
 }
 export function stationContainer(block){
  if(!block)return undefined;
  const type=storageType(block.typeId),rule=STORAGE_TYPES[type];if(!rule)return undefined;
- let r=readRecord(block);
+ const key=storageKey(block),raw=getWorldProperty(world,key),cached=cachedContainer(block,key,type,raw);
+ if(cached)return cached;
+ let r=readRecord(block,key,raw);
  if(r?.retiredEmpty){finishEmptyRetirement(block,r);r=undefined;}
  if(r?.quarantine)fail('transaction quarantined; manual recovery required');
  let native;try{native=block.getComponent('minecraft:inventory')?.container}catch{}
@@ -84,7 +106,11 @@ export function stationContainer(block){
   if(native.size!==rule.slots)fail('legacy native inventory size mismatch');
   return native;
  }
- if(r){if(r.block!==type)fail('coordinate still belongs to another station');return resolve(block,r).c;}
+ if(r){
+  if(r.block!==type)fail('coordinate still belongs to another station');
+  const {entity,c}=resolve(block,r);
+  return rememberContainer(key,type,entity,c);
+ }
  const found=Object.values(STORAGE_TYPES).flatMap(t=>candidates(block,t.entity));
  if(found.length>1)fail('multiple orphan inventories; never merge or delete automatically');
  if(found.length===1){
@@ -124,6 +150,7 @@ function finishEmptyRetirement(block,r){
 }
 /** Call AFTER the station was removed and AFTER its item transaction succeeded. */
 export function retireEmptyStationContainer(block){
+ managedContainers.delete(storageKey(block));
  const r=readRecord(block);if(!r)return true;
  if(r.quarantine)fail('transaction quarantined; not retiring inventory');
  if(r.retiredEmpty===true)return finishEmptyRetirement(block,r);
@@ -167,6 +194,7 @@ export function inspectStationStorage(block){
 
 /** Quarantine an ambiguous rollback; preserve the backing inventory for recovery. */
 export function quarantineStation(block,reason){
+ managedContainers.delete(storageKey(block));
  const r=readRecord(block);if(!r)fail('cannot quarantine absent ledger');
  const next={...r,quarantine:String(reason).slice(0,240)};
  setWorldProperty(world,r.key,JSON.stringify(next));

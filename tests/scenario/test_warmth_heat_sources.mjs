@@ -70,7 +70,7 @@ test('Warmth uses native lit states and split redstone block IDs',async()=>{
  }finally{redstone.dispose()}
 });
 
-test('Warmth retains tagged fire/lava sources and the saved grill state',async()=>{
+test('Warmth retains tagged fire/lava sources and follows the grill block fire state',async()=>{
  const f=await warmthFixture();
  try{
   const block=f.block('minecraft:fire',{x:1,y:0,z:0});
@@ -82,6 +82,8 @@ test('Warmth retains tagged fire/lava sources and the saved grill state',async()
   const state=await f.load('grill/grill_state_adapter.js');
   f.tick(20);assert.equal(f.hp.currentValue,10);
   f.world.setDynamicProperty(state.grillStateKey(block),JSON.stringify({lit:true}));
+  f.tick(20);assert.equal(f.hp.currentValue,10);
+  block.setPermutation(block.permutation.withState('kaleidoscope_grilling:lit',true));
   f.tick(20);assert.equal(f.hp.currentValue,11);
  }finally{f.dispose()}
 });

@@ -58,8 +58,8 @@
       },
       "minecraft:tick": {
         "interval_range": [
-          1,
-          1
+          10,
+          10
         ],
         "looping": true
       },

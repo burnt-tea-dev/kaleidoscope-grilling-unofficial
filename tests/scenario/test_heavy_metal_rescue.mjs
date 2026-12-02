@@ -305,6 +305,24 @@ test('ordinary, canceled, zero and dead-entity healing do not cure other Grillin
  }finally{f.dispose()}
 });
 
+test('the first projectile hit settles once after the movement module loads',async()=>{
+ const f=await rescueFixture(1000);
+ try{
+  f.hp.currentValue=20;
+  const fx={projectile_dodge:{until:1000,amp:0}};
+  f.p.setDynamicProperty(f.effectCore.FX_KEY,JSON.stringify(fx));
+  const hit={hurtEntity:f.p,damage:4,damageSource:{cause:'projectile',damagingProjectile:{}},cancel:false};
+  f.emit('world.beforeEvents.entityHurt',hit);
+  assert.equal(hit.cancel,true);
+  assert.deepEqual(f.saved(),fx);
+  f.tick();
+  await f.load('projectile_dodge_movement_runtime.js');
+  await new Promise(setImmediate);
+  assert.deepEqual(f.saved(),{projectile_dodge:{until:800,amp:0}});
+  assert.ok(!f.logs.some(row=>row.text.includes('[Grilling projectile dodge movement]')));
+ }finally{f.dispose()}
+});
+
 test('confirmed native totem revokes an earlier queued Projectile Dodge',async()=>{
  const f=await rescueFixture(1000);
  try{

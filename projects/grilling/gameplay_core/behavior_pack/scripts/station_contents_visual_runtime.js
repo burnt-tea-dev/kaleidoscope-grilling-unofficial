@@ -1,4 +1,4 @@
-import {getWorldPropertyIds} from './core/persist.js';
+import {indexWorldProperties} from './core/persist_index.js';
 import {onBlockInteraction} from './core/events.js';
 import {every,onlinePlayers} from './core/scheduler.js';
 import {canonicalFoodId} from './eating_profile_ids.js';
@@ -21,7 +21,7 @@ import {world,system} from '@minecraft/server';
 import {STORAGE_PREFIX,peekStationContainer} from './core/storage.js';
 import {a25ReadPlateBlock,a25RestoreStack,a25ReadRecipeDisplayStack} from './plate/plate_recipe_runtime.js';
 const TYPE='kaleidoscope_grilling:equipment_visual',work=new VisualTargetQueue(),targets=work.targets,orphaned=new Map();
-let reader,helpers=0,lastWarning=-1200,indexing=false,lastCapacityWarning=-1200,lastAudience=-10;
+let reader,helpers=0,lastWarning=-1200,lastCapacityWarning=-1200,lastAudience=-10;
 export function configureSecretVisuals(read){reader=read;}
 const key=b=>b.dimension.id+'|'+b.x+'|'+b.y+'|'+b.z;
 export function rememberStationVisual(b){if(!b)return;const k=key(b);if(!targets.has(k))work.add(k,{dimensionId:b.dimension.id,location:{...b.location},parts:new Map()});}
@@ -128,12 +128,23 @@ export function syncStationContentsVisual(block,observers){
  }else{clear(row);if(!row.parts.size)work.remove(key(block));return;}
  for(const k of [...row.parts.keys()])if(!seen.has(k))discard(row,k);
 }
-function index(){if(indexing)return;indexing=true;system.runJob((function*(){try{for(const name of getWorldPropertyIds(world)){
- let dimensionId,x,y,z;
- if(name.startsWith(STORAGE_PREFIX)){const p=name.slice(STORAGE_PREFIX.length).split('/');if(p.length===4)[dimensionId,x,y,z]=p;}
- else{const p=/^kaleidoscope_grilling:(?:a25_(?:plate|recipe)|a26_vat)_(minecraft_(?:overworld|nether|the_end))_([pm]\d+)_([pm]\d+)_([pm]\d+)$/.exec(name);if(p){dimensionId=p[1].replace('minecraft_', 'minecraft:');[x,y,z]=p.slice(2).map(n=>Number(n.slice(1))*(n[0]==='m'?-1:1));}}
- if(dimensionId&&[x,y,z].every(n=>Number.isSafeInteger(Number(n)))){const location={x:Number(x),y:Number(y),z:Number(z)},k=dimensionId+'|'+x+'|'+y+'|'+z;if(!targets.has(k))work.add(k,{dimensionId,location,parts:new Map()});}yield;
- }}catch(e){warn(e)}finally{indexing=false}})());}
+const stationProperty=/^kaleidoscope_grilling:(?:a25_(?:plate|recipe)|a26_vat)_(minecraft_(?:overworld|nether|the_end))_([pm]\d+)_([pm]\d+)_([pm]\d+)$/;
+indexWorldProperties(world,name=>name.startsWith(STORAGE_PREFIX)||stationProperty.test(name),name=>{
+ try{
+  let dimensionId,x,y,z;
+  if(name.startsWith(STORAGE_PREFIX)){
+   const parts=name.slice(STORAGE_PREFIX.length).split('/');
+   if(parts.length===4)[dimensionId,x,y,z]=parts;
+  }else{
+   const parts=stationProperty.exec(name);
+   dimensionId=parts[1].replace('minecraft_','minecraft:');
+   [x,y,z]=parts.slice(2).map(value=>Number(value.slice(1))*(value[0]==='m'?-1:1));
+  }
+  if(!dimensionId||![x,y,z].every(value=>Number.isSafeInteger(Number(value))))return;
+  const location={x:Number(x),y:Number(y),z:Number(z)},key=dimensionId+'|'+x+'|'+y+'|'+z;
+  if(!targets.has(key))work.add(key,{dimensionId,location,parts:new Map()});
+ }catch(error){warn(error);}
+});
 export function markStationContentsDirty(block){
  if(!block)return;const k=key(block);
  if(!targets.has(k)&&!['kaleidoscope_grilling:grill','kaleidoscope_grilling:advanced_rack_block','kaleidoscope_grilling:skewer_plate_block','kaleidoscope_grilling:skewer_recipe','kaleidoscope_grilling:big_vat'].includes(block.typeId))return;
@@ -157,5 +168,5 @@ for(const name of ['playerPlaceBlock','playerInteractWithBlock','playerBreakBloc
 onBlockInteraction('station_contents_visual_runtime',e=>{if(['kaleidoscope_grilling:grill','kaleidoscope_grilling:advanced_rack_block'].includes(e.block.typeId)){const d=e.block.dimension,l={...e.block.location};system.run(()=>{try{markStationContentsDirty(d.getBlock(l))}catch{}})}},{"priority":20,"observe":true,"blocks":["kaleidoscope_grilling:grill","kaleidoscope_grilling:advanced_rack_block"]});
 system.run(()=>{for(const dim of ['overworld','nether','the_end'])try{for(const type of [TYPE,RACK_TOOL_VISUAL_TYPE,PLATE_FOOD_VISUAL_TYPE,RECIPE_ICON_VISUAL_TYPE,CUSTOM_RECIPE_ICON_VISUAL_TYPE,VAT_PREMIUM_VISUAL_TYPE])for(const e of world.getDimension(dim).getEntities({type})){
  const id=e.id,row={parts:new Map([[id,{entity:e,type}]])};helpers++;if(!discard(row,id))orphaned.set(id,row);
-}}catch(e){warn(e)};index();every('station_contents_visual_runtime:1',pump,1);every('station_contents_visual_runtime:2',index,400);});
+}}catch(e){warn(e)};every('station_contents_visual_runtime:1',pump,1);});
 export const contentsVisualHelperCount=()=>helpers;

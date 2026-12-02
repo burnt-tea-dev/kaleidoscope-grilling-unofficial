@@ -5,7 +5,7 @@
   "version": [
     2,
     8,
-    283
+    285
   ],
   "runtime": {
     "BP": "projects/grilling/gameplay_core/behavior_pack",
@@ -20,7 +20,7 @@
           "version": [
             2,
             8,
-            283
+            285
           ]
         },
         {
@@ -34,10 +34,6 @@
         {
           "module_name": "@minecraft/server",
           "version": "2.12.0-beta"
-        },
-        {
-          "module_name": "@minecraft/server-ui",
-          "version": "2.2.0"
         }
       ]
     },
@@ -57,11 +53,11 @@
   },
   "source_trees": {
     "BP": {
-      "sha256": "8c472213138026b9b2ef18601894d14f71cba93d88a4b7cb2e273d6fca29d4f2",
-      "files": 801
+      "sha256": "66ce0635547d46558b9a8659ad0f003a4ec3fea7176b3b237062038c4818cc1a",
+      "files": 788
     },
     "RP": {
-      "sha256": "c92536b9068815781f39314658e40cb8c9c5ef10bd1d09a01e3d9ded5d2c0efe",
+      "sha256": "54be122a5aefb2520f390fe01fe2fdfe0dc91b27f2ce9a7deab01bab41dc2625",
       "files": 3500
     }
   },

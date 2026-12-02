@@ -1,4 +1,5 @@
-import {getWorldProperty,setWorldProperty} from '../core/persist.js';
+import {getWorldProperty} from '../core/persist.js';
+import {setWorldProperty} from '../core/persist_index.js';
 import {onScriptEvent} from '../core/events.js';
 /** Read-only mirror of explicit Cookery Oil API receipts, never private host state. */
 import {world,system} from '@minecraft/server';

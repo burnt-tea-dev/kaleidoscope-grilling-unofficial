@@ -92,8 +92,9 @@ function afterOnce(object,method,predicate=()=>true,mutation=()=>{}){
  object[method]=function(...args){const result=original.apply(this,args);if(active&&predicate(...args)){active=false;mutation(...args);throw Error('injected native post-write failure')}return result};
  return ()=>{object[method]=original};
 }
-async function fixture(saved){
+async function fixture(saved,{startMain=false}={}){
  const f=createFixture();if(saved)for(const [k,v] of saved)f.world.setDynamicProperty(k,v);
+ if(startMain)await f.load('main.js');
  const api=await f.load('plate/plate_recipe_runtime.js');modules.set(f.ItemStack,{snapshot:await f.load('skewer_item_snapshot.js'),data:await f.load('core/persist.js')});f.startup();f.flush();
  const b=f.block(PLATE,at,{states:{[N+'plate_count']:0,'minecraft:cardinal_direction':'north'}});
  const p=f.player({id:'plate-test-player',location:at});p.id='plate-test-player';p.isSneaking=true;p.getRotation=()=>({y:90});
@@ -194,7 +195,7 @@ test('recipe pickup inventory rejection restores recorded book and safe retry su
 });
 for(const stage of ['saved','cleared','removed'])test('credited recipe restart finishes only cleanup: '+stage,async()=>{
  const f=await fixture(),r=f.recipe();f.world.setDynamicProperty(key('recipe')+'_delivery',JSON.stringify({v:1,phase:'credited',dimension:f.dimension.id,location:at,states:snapshot.metadataSignature(f.b.permutation.getAllStates()),saved:r.raw}));if(stage!=='saved')f.world.setDynamicProperty(key('recipe'),undefined);
- const reload=await fixture(f.saved());reload.b.setType(stage==='removed'?'minecraft:air':plate.RECIPE_BLOCK_ID);if(stage!=='removed')reload.b.setPermutation(reload.b.permutation.withState('minecraft:cardinal_direction','north'));reload.tick(200);
+ const reload=await fixture(f.saved(),{startMain:true});reload.b.setType(stage==='removed'?'minecraft:air':plate.RECIPE_BLOCK_ID);if(stage!=='removed')reload.b.setPermutation(reload.b.permutation.withState('minecraft:cardinal_direction','north'));reload.tick(200);
  assert.equal(reload.b.typeId,'minecraft:air');assert.equal(reload.world.getDynamicProperty(key('recipe')),undefined);assert.equal(reload.world.getDynamicProperty(key('recipe')+'_delivery'),undefined);assert.equal(reload.liveDrops().length,0);
 });
 test('prepared recipe restart never silently reissues the recorded book',async()=>{

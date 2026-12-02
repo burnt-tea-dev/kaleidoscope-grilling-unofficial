@@ -1,6 +1,6 @@
 import {readPlayerControl} from '../core/player_props.js';
 import {onScriptEvent} from '../core/events.js';
-import {readEffects,writeEffects,cureTotemEffects} from "../effect_state_runtime.js";
+import {readEffects,writeEffects,cureTotemEffects,forgetPlayerEffectSnapshot,updatePlayerEffectSnapshot} from "../effect_state_runtime.js";
 import {now} from "../core/actions.js";
 import {FX_KEY,mergeEffectApplication} from "../effect_lifecycle_core.js";
 import {canonicalFoodId} from "../eating_profile_ids.js";
@@ -13,10 +13,8 @@ import {invincibleAmbientFeedback,invincibleDamageFeedback,ordinaryFatalFeedback
 import {system,world,EntityHealCause} from "@minecraft/server";
 import {abandonProjectileDodge,forgetProjectileDodge,reserveProjectileDodge,settleProjectileDodge} from "../projectile_dodge_runtime.js";
 import {forgetHeavyMetalRescue,handleHeavyMetalBeforeHurt} from "../heavy_metal_damage_runtime.js";
-import {tryProjectileDodgeMovement} from "../projectile_dodge_movement_runtime.js";
 import {FLATULENCE_SOUND_ID,projectileDodgeTeleportFeedback} from "../projectile_dodge_audio_runtime.js";
 import {isCookeryLivingEntity} from "../cookery_living_class.js";
-import {readGrillState as readState} from "../grill/grill_state_adapter.js";
 import {interactionParticleBurst} from "../immersion_particles_runtime.js";
 import {flatulenceSoundOrigin,flatulenceSoundPitch} from "../flatulence_sound_runtime.js";
 import {forgetNumbVisual,updateNumbVisual} from "../numb_visual_runtime.js";
@@ -162,13 +160,32 @@ world.afterEvents.entityDie.subscribe(e=>{forgetProjectileDodge(e.deadEntity);fo
 
 world.afterEvents.entityRemove.subscribe(e=>{forgetProjectileDodge(e.removedEntityId);forgetHeavyMetalRescue(e.removedEntityId)});
 
+let dodgeMovement,loadingDodgeMovement;
+function moveAfterProjectileDodge(target,claim){
+ const settle=move=>settleProjectileDodge(target,claim,()=>{
+  const moved=move(target);if(moved.success)projectileDodgeTeleportFeedback(target,moved.origin);
+ });
+ if(dodgeMovement){settle(dodgeMovement);return;}
+ // This module owns the large ground catalog. Leave the whole movement
+ // graph unloaded until a native hit has claimed a dodge.
+ loadingDodgeMovement??=import('../projectile_dodge_movement_runtime.js').then(module=>{
+  dodgeMovement=module.tryProjectileDodgeMovement;
+  return dodgeMovement;
+ }).finally(()=>{loadingDodgeMovement=undefined;});
+ loadingDodgeMovement.then(settle,error=>{
+  // The hit was already canceled. Honor its charge even if movement cannot load.
+  settleProjectileDodge(target,claim,()=>{});
+  console.warn('[Grilling projectile dodge movement] '+error);
+ });
+}
+
 world.beforeEvents.entityHurt.subscribe(e=>{
  if(e.cancel)return;
  const target=e.hurtEntity,cause=e.damageSource?.cause;
  if(e.damageSource?.damagingProjectile){
   const claim=reserveProjectileDodge(target);
   if(claim){try{
-   system.run(()=>settleProjectileDodge(target,claim,()=>{const moved=tryProjectileDodgeMovement(target);if(moved.success)projectileDodgeTeleportFeedback(target,moved.origin)}));
+   system.run(()=>moveAfterProjectileDodge(target,claim));
    e.cancel=true;return;
   }catch(error){abandonProjectileDodge(claim);console.warn('[Grilling projectile dodge schedule] '+error)}}
  }
@@ -197,7 +214,7 @@ world.afterEvents.entityHurt.subscribe(e=>{
 
 function warmthHeatSource(block){
  if(HEAT_BLOCKS.has(block.typeId)||LIT_HEAT_BLOCKS.has(block.typeId))return true;
- if(block.typeId===GRILL_ID)return readState(block).lit;
+ if(block.typeId===GRILL_ID)return block.permutation.getState('kaleidoscope_grilling:lit')===true;
  if(block.typeId==='minecraft:campfire'||block.typeId==='minecraft:soul_campfire')return block.permutation.getState('extinguished')===false;
  return block.permutation.getState('lit')===true;
 }
@@ -225,9 +242,8 @@ function tundraFactor(id){if(id==='minecraft:blue_ice')return 1.1055;if(['minecr
 
 
 function tickPlayerEffects(p){
-const fx=readFx(p);
+ const fx=updatePlayerEffectSnapshot(p);
   if(system.currentTick%10===0&&fx.invincible)invincibleAmbientFeedback(p);
-  writeFx(p,fx);
   const hunger=fx.vigor?p.getComponent('minecraft:player.hunger'):undefined,sat=fx.vigor?p.getComponent('minecraft:player.saturation'):undefined;
   if(fx.vigor&&hunger&&sat){const prev=VIGOR_LAST.get(p.id);if(p.isSprinting&&prev){if(hunger.currentValue<prev.hunger)hunger.setCurrentValue(prev.hunger);if(sat.currentValue<prev.sat)sat.setCurrentValue(prev.sat)}VIGOR_LAST.set(p.id,{hunger:hunger.currentValue,sat:sat.currentValue})}else VIGOR_LAST.delete(p.id);
   const sneak=!!p.isSneaking,was=SNEAK_LAST.get(p.id)??false;if(sneak&&!was&&fx.flatulence){p.applyImpulse({x:0,y:.75,z:0});const dimension=p.dimension;interactionParticleBurst(dimension,p.location,'flatulence');try{const origin=flatulenceSoundOrigin(p);if(origin){const pitch=flatulenceSoundPitch();if(pitch!==undefined)dimension.playSound(FLATULENCE_SOUND_ID,origin,{volume:1,pitch})}}catch{}}SNEAK_LAST.set(p.id,sneak);
@@ -240,7 +256,9 @@ const fx=readFx(p);
   updateNumbVisual(p,!!fx.numb&&!hasFoodUse(p.id)&&!(readPlayerControl(p,'season_phase')>0),system.currentTick);
 }
 function forgetEffectMovement(id){VIGOR_LAST.delete(id);SNEAK_LAST.delete(id);}
+world.afterEvents.playerSpawn.subscribe(({player})=>{forgetPlayerEffectSnapshot(player.id);forgetDragonHealth(player.id);});
 function forgetPlayerEffects(id){
+ forgetPlayerEffectSnapshot(id);
  forgetEffectMovement(id);forgetProjectileDodge(id);forgetHeavyMetalRescue(id);
  forgetDragonHealth(id);forgetNumbVisual(id);
 }

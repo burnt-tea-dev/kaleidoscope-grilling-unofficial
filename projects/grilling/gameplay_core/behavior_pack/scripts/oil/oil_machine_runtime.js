@@ -1,4 +1,5 @@
-import {getWorldProperty,setWorldProperty} from '../core/persist.js';
+import {getWorldProperty} from '../core/persist.js';
+import {setWorldProperty} from '../core/persist_index.js';
 import {PERSISTED_KEY as PersistedKey} from '../core/persist_keys.js';
 import {onBeforeBlockBreak} from '../core/events.js';
 import {onBlockInteraction} from '../core/events.js';
