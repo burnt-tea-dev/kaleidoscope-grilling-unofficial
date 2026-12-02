@@ -55,7 +55,7 @@ function candidates(block,type){
 }
 function resolve(block,r,rebind=true){
  let entity=world.getEntity(r.entity);
- if(!entity){
+ if(!entity?.isValid){
   const found=candidates(block,STORAGE_TYPES[r.block].entity).filter(e=>ownership(e)?.token===r.token);
   if(found.length===0)throw new LinkedInventoryUnavailable();
   if(found.length>1)fail('duplicate backing inventories');
