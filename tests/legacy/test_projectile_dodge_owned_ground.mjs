@@ -13,7 +13,7 @@ function column(top){
 }
 test('bottle count1 descends while counts2..4 provide original source support',()=>{
  for(let n=1;n<=4;n++){
-  const c=cell('seasoning_bottle_'+n),a=column(c),r=a.run();assert.equal(classify(c).blocksMotion,n>=2);
+  const c=cell('seasoning_bottle_'+n,{'minecraft:cardinal_direction':'south'}),a=column(c),r=a.run();assert.equal(classify(c).blocksMotion,n>=2);
   assert.equal(r.found,true);assert.equal(r.destination.y,n===1?79.75:80.75);assert.equal(a.reads.length,n===1?2:1);
  }
 });

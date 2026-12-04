@@ -2,13 +2,13 @@
   "schema": 1,
   "repository": "burnt-tea-dev/senluo-bedrock-core",
   "repository_id": 1439792715,
-  "commit": "2fd3d97ced4a33e075b9edc0d509ad15ddb9442e",
-  "version": "0.1.2",
-  "manifest_sha256": "84a4cffd2f0ab66928bca72c94bae7918eef6ba85361c0295c30ff739b8b84fe",
+  "commit": "03c103311dd07959145aecd2396140ed48ac23af",
+  "version": "0.1.3",
+  "manifest_sha256": "8ce87160f7d503d2cd7865c6046f6d5b9001f693979b8cbd40e23a44d98934db",
   "files": {
     "scripts/host_api/event_router.js": {
       "source": "src/host_api/event_router.js",
-      "sha256": "7d289209b059233e0d71a1e87cbb329ccd6f6c963ef75fc0b7260d5ec0bc0aa6"
+      "sha256": "fb44efd581a23d57d416ed15921968a32e867f192911098046d22f4b9b530160"
     },
     "scripts/host_api/food_api_core.js": {
       "source": "src/host_api/food_api_core.js",

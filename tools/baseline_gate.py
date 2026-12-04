@@ -96,8 +96,15 @@ def validate_repository(config):
      or any(actual_owner.get(key)!=owner[key] for key in ['login','id','type'])
      or type(actual_owner.get('id')) is not int):fail('repository event identity mismatch')
 
+def prepare_runtime_data(config):
+ if config['repository_id'] != 1377218440:
+  return set()
+ from build_runtime_data import generate
+ return generate(ROOT)
+
 def check(config,release=False,archive=None,history_base=None):
  validate_repository(config)
+ generated=prepare_runtime_data(config)
  trees,files=validate(config)
  if trees!=config['source_trees']:fail('runtime changed without a reviewed version/hash update')
  history=read(ROOT/'release-history.json')
@@ -113,7 +120,8 @@ def check(config,release=False,archive=None,history_base=None):
  tracked=set(subprocess.check_output(['git','ls-files','-z'],cwd=ROOT).decode().split('\0'))
  for side,rows in files.items():
   for p in rows:
-   if config['runtime'][side]+'/'+p not in tracked:fail('untracked runtime file: '+p)
+   relative=config['runtime'][side]+'/'+p
+   if relative not in tracked and relative not in generated:fail('untracked runtime file: '+p)
  if release:
   # Legal notices must travel inside each independently installable pack.
   # Repository-level attribution alone is not sufficient for BP/RP redistribution.
@@ -267,6 +275,7 @@ def main():
  config=read(ROOT/'baseline.json')
  if args.operation=='freeze':
   validate_repository(config)
+  prepare_runtime_data(config)
   trees,_=validate(config);history_path=ROOT/'release-history.json';history=read(history_path) if history_path.exists() else {};version='.'.join(map(str,config['version']))
   if version in history and history[version]!=trees:fail('version already used; bump the release version')
   if version not in history and history and tuple(config['version'])<=max(tuple(map(int,v.split('.'))) for v in history):fail('release version must advance')

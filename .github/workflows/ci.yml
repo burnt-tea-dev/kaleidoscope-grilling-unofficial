@@ -39,6 +39,10 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files -z -- '*.json' | xargs -0 -r python tools/check_json.py
+      - name: Generate runtime data for the pack modules
+        run: python tools/build_runtime_data.py
+      - name: Check vendored Core SDK hashes
+        run: python tools/sync_core_sdk.py
       - name: Check core player-visible gameplay
         run: python tools/run_tests.py
       - name: Full legacy regression suite (requested manually, not a PR gate)

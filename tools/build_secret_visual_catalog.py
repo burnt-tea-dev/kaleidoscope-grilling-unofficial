@@ -11,14 +11,15 @@ import hashlib
 import io
 import json
 import re
-from PIL import Image
-from secret_food_palette import sample_grid, color_at
 from generated_food_sprite import spans_from_alpha, span_cubes, main_faces, piece_geometry
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / 'projects/grilling/gameplay_core'
 BP, RP = PACK/'behavior_pack', PACK/'resource_pack'
 FIX = ROOT/'tools/fixtures/secret-visual'
+RENDER_CONTROLLERS = tuple(RP/'render_controllers'/f'{name}.render_controllers.json' for name in (
+    'failure_skewer_held', 'grill_food_visual', 'plate_held', 'secret_held',
+))
 
 
 def dump(value):
@@ -26,6 +27,9 @@ def dump(value):
 
 
 def atlas(palette, white, style):
+    from PIL import Image
+    from secret_food_palette import color_at
+
     image = Image.new('RGBA', (256, 96))
     tiles = {}
     for face in range(6):
@@ -43,12 +47,16 @@ def atlas(palette, white, style):
 
 
 def gui_color(palette, style):
+    from secret_food_palette import color_at
+
     colors = [color_at(palette, 0, cell, 4 if style == 6 else style, style == 6)
               for cell in (5, 6, 9, 10)]
     return sum((sum(c >> shift & 255 for c in colors)//4) << shift for shift in (16,8,0))
 
 
 def sprite_frames(row):
+    from PIL import Image
+
     source = row['sprite']
     raw = (ROOT/source['path']).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == row['source']['sha256'], row['id']
@@ -62,6 +70,8 @@ def sprite_frames(row):
 
 
 def build_animated_helpers(output):
+    from secret_food_palette import sample_grid
+
     legacy = json.loads((FIX/'legacy-palettes.json').read_text())
     gui_path = BP/'scripts/secret_gui_color_data.js'
     gui_source = output.get(gui_path, gui_path.read_bytes()).decode()
@@ -107,7 +117,7 @@ def build_animated_helpers(output):
             if any(name in controllers for name in names):
                 desc['textures'].update(textures)
                 output[path] = dump(data)
-        for path in (RP/'render_controllers').glob('*.json'):
+        for path in RENDER_CONTROLLERS:
             data = json.loads(output.get(path, path.read_bytes()))
             changed = False
             for name, controller in data['render_controllers'].items():
@@ -124,6 +134,9 @@ def build_animated_helpers(output):
 
 
 def build_palettes(output):
+    from PIL import Image
+    from secret_food_palette import sample_grid
+
     legacy = json.loads((FIX/'legacy-palettes.json').read_text())
     manifest = json.loads((FIX/'ingredients.json').read_text())
     rows = legacy['items']
@@ -162,6 +175,8 @@ def build_palettes(output):
                 obsolete.append(RP/(path+'.png'))
     for folder in ('attachables', 'entity'):
         for path in (RP/folder).glob('*.json'):
+            if path.name == 'player.entity.json':
+                continue
             data = json.loads(output.get(path, path.read_bytes()))
             changed = False
             for kind in ('minecraft:attachable', 'minecraft:client_entity'):
@@ -176,14 +191,26 @@ def build_palettes(output):
     return obsolete
 
 
+def render_slot_catalog(root=ROOT):
+    fixtures = root / FIX.relative_to(ROOT)
+    legacy = json.loads((fixtures/'legacy-palettes.json').read_text(encoding='utf-8'))['items']
+    ingredients = json.loads((fixtures/'ingredients.json').read_text(encoding='utf-8'))['items']
+    rows = sorted(legacy, key=lambda row: row['id']) + ingredients
+    slots = {row['id']: row['index'] for row in rows}
+    if len(slots) != len(rows) or sorted(slots.values()) != list(range(1, len(rows) + 1)):
+        raise ValueError('Secret visual slots must be unique and contiguous')
+    return ('// Generated public visual catalog; helper indices and sampled food palettes share slots.\n'
+            'export const SECRET_VISUAL_SLOTS=Object.freeze(' + json.dumps(slots, separators=(',', ':')) + ');\n')
+
+
 def build():
+    from PIL import Image
+    from secret_food_palette import sample_grid
+
     manifest = json.loads((FIX/'ingredients.json').read_text())
     rows = manifest['items']
     assert [r['index'] for r in rows] == list(range(218,226))
-    output = {}
-    catalog_path = BP/'scripts/secret_visual_catalog.js'
-    source = catalog_path.read_text()
-    catalog = json.loads(source.split('Object.freeze(',1)[1].rsplit(')',1)[0].rstrip(';'))
+    output = {BP/'scripts/secret_visual_catalog.js': render_slot_catalog().encode()}
     gui_path = BP/'scripts/secret_gui_color_data.js'
     gui_source = gui_path.read_text()
     colors = json.loads(gui_source.split('Object.freeze(',1)[1].split('.map(Object.freeze)',1)[0])
@@ -198,9 +225,6 @@ def build():
         sprite = Image.open(io.BytesIO(texture_raw)).convert('RGBA')
         assert sprite.size == (16,16), row['id']
         palette = sample_grid(sprite)
-        if row['id'] in catalog:
-            assert catalog[row['id']] == index
-        catalog[row['id']] = index
         new_colors = [gui_color(palette,s) for s in range(7)]
         if len(colors) == index: colors.append(new_colors)
         else:
@@ -216,13 +240,14 @@ def build():
         if existing is None: geometries.append(new_geo)
         else: geometries[existing]=new_geo
         selected[index]='food_piece_'+str(index)
-    assert len(colors)==226 and len(catalog)==225
-    output[catalog_path]=(source.split('Object.freeze(',1)[0]+'Object.freeze('+json.dumps(catalog,separators=(',',':'))+');\n').encode()
+    assert len(colors)==226
     output[gui_path]=(gui_source.split('Object.freeze(',1)[0]+'Object.freeze('+json.dumps(colors,separators=(',',':'))+'.map(Object.freeze));\n').encode()
     output[geometry_path]=('{"format_version":"1.21.0","minecraft:geometry":[\n'+',\n'.join(json.dumps(g,separators=(',',':')) for g in geometries)+'\n]}\n').encode()
     # Only consumers already owning the relevant arrays/maps are extended.
     for folder in ('attachables','entity'):
         for path in (RP/folder).glob('*.json'):
+            if path.name == 'player.entity.json':
+                continue
             data=json.loads(path.read_text());changed=False
             for kind in ('minecraft:attachable','minecraft:client_entity'):
                 if kind not in data: continue
@@ -233,7 +258,7 @@ def build():
                     for index,key in selected.items():geos[key]='geometry.kg_secret_held.'+key
                     changed=True
             if changed:output[path]=dump(data)
-    for path in (RP/'render_controllers').glob('*.json'):
+    for path in RENDER_CONTROLLERS:
         data=json.loads(path.read_text());changed=False
         for controller_name,controller in data.get('render_controllers',{}).items():
             if controller_name in ('controller.render.kg_secret_held.piece',
@@ -281,7 +306,6 @@ def main():
     parser.add_argument('--palettes-only', action='store_true');args=parser.parse_args()
     output={} if args.palettes_only else build()
     obsolete=build_palettes(output)
-    # Consumer expression updater is deliberately separate from asset sampling.
     mismatches=[]
     for path,data in output.items():
         if path.exists() and path.read_bytes()==data:continue
@@ -291,10 +315,6 @@ def main():
         if path.exists():
             if args.check:mismatches.append(str(path.relative_to(ROOT)))
             else:path.unlink()
-    if not args.palettes_only:
-        from secret_visual_consumers import update_consumers
-        if args.check:mismatches.extend(update_consumers(ROOT, check=True))
-        else:update_consumers(ROOT)
     if mismatches:raise SystemExit('Out-of-date secret visuals: '+', '.join(mismatches))
     print(f'{len(output)} generated/updated outputs; '+('check passed' if args.check else 'written'))
 
