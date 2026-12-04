@@ -3,3 +3,9 @@ __pycache__/
 /artifacts/
 /projects/grilling/gameplay_core/builds/
 *.bundle
+/projects/grilling/gameplay_core/behavior_pack/scripts/guide/payload.js
+/projects/grilling/gameplay_core/behavior_pack/scripts/projectile_dodge_ground_catalog.js
+/projects/grilling/gameplay_core/behavior_pack/scripts/projectile_dodge_liquid_catalog.js
+/projects/grilling/gameplay_core/behavior_pack/scripts/projectile_dodge_owned_ground_catalog.js
+/projects/grilling/gameplay_core/behavior_pack/scripts/secret_visual_catalog.js
+/projects/grilling/gameplay_core/behavior_pack/scripts/presentation/placed_visual_data.js

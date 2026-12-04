@@ -1,4 +1,4 @@
-# Read-only gates: do not autoformat assets or rewrite an immutable release.
+# Checks may regenerate ignored data modules. Tracked runtime stays intact.
 ci:
   autofix_prs: false
 repos:

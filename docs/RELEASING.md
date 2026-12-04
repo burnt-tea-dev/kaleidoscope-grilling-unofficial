@@ -1,5 +1,11 @@
 # 安裝、驗證與發布
 
+## 從來源組包
+
+CI、基線檢查和 repo 的匯出工具會先產生指南訊息、閃避目錄、秘製串索引和放置顏色。這些 JS 檔會放進行為包，Git 只保留產生器和輸入資料。直接用 bridge 編輯器或 Dash 前，先執行 `python3 tools/build_runtime_data.py`。產生器使用 Python 和 Node.js。
+
+閃避地面目錄沿用 `tests/legacy/fixtures/projectile-dodge-ground-diagnostics.json` 的既有查表資料。自有方塊資料與放置顏色在 `data/bedrock/`。八種原作調味料的顏色取自 `data/java/seasoning_colors.json`。
+
 ## 公開下載與來源開發主線
 
 main 的自有 BP/RP 來源身份查 [baseline.json](../baseline.json)。本節記錄的已發布下載為 [A2.8.212](https://github.com/burnt-tea-dev/kaleidoscope-grilling-unofficial/releases/tag/A2.8.212) **預發布**（2026-11-03 查核），與後續開發主線分開。不能僅以 main/Release 判斷存檔准入或 LIVE 已部署。當次已發布資產、雜湊須查對該 Release 實際項目；[Release 請求](../.github/release-request.json) 是提交/審查紀錄，不取代實際公開資產與其雜湊。

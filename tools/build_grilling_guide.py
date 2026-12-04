@@ -21,7 +21,7 @@ ID=re.compile(r'^[a-z0-9_.-]+:[a-z0-9_./-]+$')
 def load(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def units(text):return len(text.encode('utf-16-le'))//2
 
-def validate_source(s):
+def validate_source(s, root=ROOT):
     if s.get('schema_version')!=3 or s.get('module_id')!='kg_a1:grilling':raise ValueError('Wrong catalog schema/module')
     if s['locales']!=list(LOCALES) or s['fallback_locale']!='zh_TW':raise ValueError('Locale contract drift')
     # ActionForm icons are full PNGs, not block UVs or multi-item atlases.
@@ -58,16 +58,16 @@ def validate_source(s):
             for iid in [*r['ingredients'],r['result']]:
                 if not ID.fullmatch(iid) or any(iid not in s['names'][l] for l in LOCALES):raise ValueError('Recipe name missing '+iid)
         for ref in e.get('source_refs',[]):
-            if not (ROOT/ref.split('#')[0]).is_file():raise ValueError('Missing source evidence '+ref)
+            if not (root/ref.split('#')[0]).is_file():raise ValueError('Missing source evidence '+ref)
     for cid in cats:
         if cid not in parents and not counts[cid]:raise ValueError('Empty menu '+cid)
     for target,row in s['icon_sources'].items():
         if not target.startswith('textures/ui/kg_grilling/catalog/') or '..' in target:raise ValueError('Icon target escape')
-        src=ROOT/row['source']
+        src=root/row['source']
         if not src.is_file() or hashlib.sha256(src.read_bytes()).hexdigest()!=row['sha256']:raise ValueError('Item icon source drift '+target)
     for row in [*s['categories'],*entries]:
         icon=row['icon']
-        if icon not in s['icon_sources'] and icon not in EXTERNAL_ICONS and not (RP/(icon+'.png')).is_file():raise ValueError('Unresolved guide icon '+icon)
+        if icon not in s['icon_sources'] and icon not in EXTERNAL_ICONS and not (root/RP.relative_to(ROOT)/(icon+'.png')).is_file():raise ValueError('Unresolved guide icon '+icon)
     return counts
 
 def build_payload(s):
@@ -94,7 +94,7 @@ def build_payload(s):
         out['entries'].append(row)
     return out
 
-def encode_messages(payload):
+def encode_messages(payload, root=ROOT):
     """Encode the packet stream at generation time."""
     code=("import {pathToFileURL} from 'node:url';"
           "const root=process.argv[1],chunks=[];"
@@ -103,7 +103,7 @@ def encode_messages(payload):
           "const publisher=await import(pathToFileURL(root+'/grilling_guide_encoder.mjs').href);"
           "process.stdout.write(JSON.stringify(publisher.encodeMessages(payload)));" )
     raw=json.dumps(payload,ensure_ascii=False,separators=(',',':'))
-    result=subprocess.run(['node','--input-type=module','-e',code,str(ROOT/'tools')],
+    result=subprocess.run(['node','--input-type=module','-e',code,str(root/'tools')],
                           input=raw,text=True,encoding='utf-8',capture_output=True,check=True)
     messages=json.loads(result.stdout)
     if not messages or len(messages)<3 or messages[0].get('id')!='kaleidoscope_cookery:guidebook_begin' or messages[-1].get('id')!='kaleidoscope_cookery:guidebook_end':
@@ -113,6 +113,9 @@ def encode_messages(payload):
            not isinstance(row['message'],str) or len(row['message'])>2048 or not row['message'].isascii()
            for row in messages):raise ValueError('Publisher returned an unsafe guide packet')
     return messages
+
+def render_payload(messages):
+    return 'export const GUIDE_MESSAGES='+json.dumps(messages,ensure_ascii=False,separators=(',',':'))+';\n'
 
 def lang_text(s,l):
     esc=lambda v:str(v).replace('\n','\\n').replace('\r','')
@@ -145,7 +148,7 @@ def main():
     ap=argparse.ArgumentParser();ap.add_argument('--check',action='store_true');a=ap.parse_args()
     s=load(SOURCE);counts=validate_source(s);p=build_payload(s)
     messages=encode_messages(p);chunks=len(messages)-2
-    write_or_check(BP/'scripts/guide/payload.js','export const GUIDE_MESSAGES='+json.dumps(messages,ensure_ascii=False,separators=(',',':'))+';\n',a.check)
+    write_or_check(BP/'scripts/guide/payload.js',render_payload(messages),a.check)
     for l in LOCALES:write_or_check(RP/'texts'/f'{l}.lang',merged_lang(RP/'texts'/f'{l}.lang',lang_text(s,l)),a.check)
     for target,row in s['icon_sources'].items():write_or_check(RP/(target+'.png'),(ROOT/row['source']).read_bytes(),a.check)
     print(json.dumps({'guide_version':s['version'],'entries':len(p['entries']),'root_categories':len([c for c in s['categories'] if not c.get('parent')]),'child_categories':len([c for c in s['categories'] if c.get('parent')]),'category_memberships':dict(counts),'recipes':sum(len(e['recipes']) for e in p['entries']),'item_icons':len(s['icon_sources']),'transfer_chunks':chunks,'transfer_packets':len(messages),'acquisition_gaps':len(s['acquisition_gaps']),'mode':'check' if a.check else 'write'},ensure_ascii=False,indent=2))
