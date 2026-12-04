@@ -3,7 +3,7 @@ import {onExplosion} from '../core/events.js';
 import {breakDisposition,brush,canExtract,canInsert,flip,initialState,light,outputKind,season,tickState} from "../core_logic.js";
 import {EnchantmentType,ItemStack,system,world} from "@minecraft/server";
 import {clearGrillState as clearState,flushGrillState,occupiedGrillSlots as occupied,readGrillState as readState,storeGrillState} from "./grill_state_adapter.js";
-import {LinkedInventoryUnavailable,peekStationContainer,quarantineStation,retireEmptyStationContainer,stationContainer,storageKey as stationStorageKey,StorageUnavailable} from "../core/storage.js";
+import {LinkedInventoryUnavailable,peekStationContainer,quarantineStation,retireEmptyStationContainer,stationContainer,storageKey as stationStorageKey,StorageUnavailable,STORAGE_TYPES} from "../core/storage.js";
 import {hasSolidTop} from "../blockSupport.js";
 import {SEASONING_MAX_USES,SEASONING_USES_KEY as SEASON_USES_KEY} from "../seasoning/seasoning_contract_core.js";
 import {getItemProperty,getItemRawLore,setItemLore,setItemProperty} from "../core/persist.js";
@@ -36,9 +36,8 @@ import {beginSeasoningMotion} from "../seasoning_motion_runtime.js";
 import {commitTwoParty} from "./grill_transaction_core.js";
 import {grillAmbientParticles} from "../immersion_particles_runtime.js";
 const GRILL_LEGS_ID='kaleidoscope_grilling:grill_legs';
-const MISSING_INVENTORY_RETRY_TICKS=20;
 const missingGrills=new Set();
-let missingStorageWindow=-1;
+const warnedGrills=new Set();
 
 const OIL_TYPES=Object.freeze({canola:{heatTicks:1200},secret_chili:{heatTicks:12000},premium_chili:{heatTicks:24000}});
 
@@ -50,6 +49,17 @@ function writeTickState(block,next){
 }
 
 function inv(block){return stationContainer(block)}
+
+function handleGrillStorageError(block,error){
+ const key=stationStorageKey(block);
+ if(error instanceof LinkedInventoryUnavailable){
+  missingGrills.add(key);
+  return;
+ }
+ if(warnedGrills.has(key))return;
+ warnedGrills.add(key);
+ console.warn('[Grilling storage] '+key+' '+error);
+}
 
 function grillDirection(block){
  try{const d=String(block.permutation.getState('minecraft:cardinal_direction')??'north');return ['north','south','west','east'].includes(d)?d:'north'}catch{return 'north'}
@@ -166,7 +176,13 @@ function customBreak(block,player){
  steps.push({apply(){clearContainer(block);clearState(block);removeGrillLegs(block);block.setType('minecraft:air')},rollback(){if(!restoreBrokenGrill(dim,loc,permutation,state,raws))throw new Error('Grill restore incomplete')}});
  if(!commitStationTransfer(block,steps,'break').ok){interactionFailure(player,'§c拆除失敗；已回復可確認的內容，請查看紀錄');return}
  try{removeGrillAudio(block)}catch{}
- try{retireEmptyStationContainer(dim.getBlock(loc))}catch(error){console.warn('[Grilling storage retirement] '+error)}
+ try{
+  const removed=dim.getBlock(loc);
+  retireEmptyStationContainer(removed);
+  const key=stationStorageKey(removed);
+  missingGrills.delete(key);
+  warnedGrills.delete(key);
+ }catch(error){console.warn('[Grilling storage retirement] '+error)}
 }
 
 // Deferred destruction owns only the captured station and its native contents.
@@ -271,9 +287,13 @@ function commitGrillFlip(block,beforeState,nextState){
 }
 
 function handleGrill(block,player,hand='main'){
- if(!block?.isValid||block.typeId!==GRILL_ID)return;let state=readState(block);const held=heldByHand(player,hand),id=canonicalFoodId(held?.typeId),n=occupied(block);
- flushGrillState(block,state);
+ if(!block?.isValid||block.typeId!==GRILL_ID)return;
+ let state,n;
+ try{state=readState(block);n=occupied(block);}
+ catch(error){handleGrillStorageError(block,error);return;}
  if(missingGrills.size)missingGrills.delete(stationStorageKey(block));
+ flushGrillState(block,state);
+ const held=heldByHand(player,hand),id=canonicalFoodId(held?.typeId);
  if(id==='minecraft:flint_and_steel'){
   if(!state.lit){
    const tool=planDamagedHand(player,hand,1),nextState=light(state,true);
@@ -341,6 +361,15 @@ world.afterEvents.playerPlaceBlock.subscribe(({block})=>{
  resetBlock(block,false);
 });
 
+world.afterEvents.entityLoad.subscribe(({entity})=>{
+ if(!missingGrills.size||entity.typeId!==STORAGE_TYPES[GRILL_ID].entity||!entity.isValid)return;
+ // Storage spawns inside its block. Wake that position; the next tick still
+ // validates the ledger, owner and inventory before using any items.
+ const {x,y,z}=entity.location;
+ const location={x:Math.floor(x),y:Math.floor(y),z:Math.floor(z)};
+ missingGrills.delete(stationStorageKey({dimension:entity.dimension,location}));
+});
+
 onExplosion('grill/runtime.js:0',scheduleGrillExplosion);
 
 function burnGrillContents(block,beforeState,nextState){
@@ -352,29 +381,25 @@ function burnGrillContents(block,beforeState,nextState){
  return commitStationTransfer(block,steps,'burn to charcoal').ok;
 }
 
-// Block ticks resume on chunk reload; no global registration cap or unload deletion.
+// A missing link stays paused until its helper loads or an interaction resolves it.
 function tickGrill(block){
- const now=system.currentTick,window=Math.floor(now/MISSING_INVENTORY_RETRY_TICKS);
- // Remember only failures in the current window, including across chunk unloads.
- if(window!==missingStorageWindow){missingStorageWindow=window;missingGrills.clear();}
  if(missingGrills.size&&missingGrills.has(stationStorageKey(block)))return false;
+ const now=system.currentTick;
  let audioState,audioOccupied;
  let clearAudio=false;
  try{
   const before=readState(block),count=occupied(block),result=tickState(before,count,1);
+  audioOccupied=count;
   if(result.events.some(x=>x.kind==='burn_to_charcoal')){burnGrillContents(block,before,result.state);return;}
-  audioState=writeTickState(block,result.state);audioOccupied=count;
+  audioState=writeTickState(block,result.state);
   if(now%4===0)grillAmbientParticles(block,audioState.lit);
  }catch(error){
-  clearAudio=error instanceof StorageUnavailable;
-  if(now%1200===0)console.warn('[Grilling tick] '+error);
-  if(error instanceof LinkedInventoryUnavailable){
-   missingGrills.add(stationStorageKey(block));
-   return false;
-  }
+  clearAudio=audioOccupied===undefined||error instanceof StorageUnavailable;
+  handleGrillStorageError(block,error);
+  if(clearAudio)return false;
  }finally{
-  // A storage failure already tells us to stop the loop for this tick.
-  // Otherwise reuse the tick's validated inventory unless the update was interrupted or burned the contents.
+  // Stop on failed storage or state reads. After a burn or interrupted
+  // update, read the resulting state and occupancy to keep audio in sync.
   try{
    if(!clearAudio){
     if(audioState===undefined){audioState=readState(block);audioOccupied=occupied(block);}

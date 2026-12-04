@@ -98,7 +98,7 @@ test('runtime requests a continuous native grill sound and stops each station in
 });
 
 const N='kaleidoscope_grilling:';
-test('grill bounds background lookups for missing linked storage and resumes with the saved skewer',async()=>{
+test('grill heartbeat skips missing linked storage silently until load or interaction',async()=>{
  const f=createFixture({currentTick:1197});
  try{
   await f.load('main.js');f.startup();f.flush();
@@ -115,7 +115,7 @@ test('grill bounds background lookups for missing linked storage and resumes wit
   const getEntity=f.world.getEntity.bind(f.world),getEntities=f.dimension.getEntities.bind(f.dimension);
   const owner=getEntity(entityId);
   f.world.getEntity=id=>{
-   if(id===entityId){idLookups++;if(missing)return undefined;}
+   if(id===entityId){idLookups++;return missing?undefined:owner;}
    return getEntity(id);
   };
   f.dimension.getEntities=query=>{
@@ -128,29 +128,29 @@ test('grill bounds background lookups for missing linked storage and resumes wit
   function tickGrill(){f.system.currentTick++;f.component(N+'grill_tick','onTick',{block:grill});}
   tickGrill();
   assert.deepEqual([idLookups,nearbyLookups],[0,0]);assert.equal(starts,1);
-  const before=f.snapshotProperties(),expectedWarning=
-   '[Grilling tick] StorageUnavailable: Grilling storage unavailable: linked inventory is unavailable; contents not reset';
+  const before=f.snapshotProperties();
   const warnings=()=>f.logs.filter(log=>log.level==='warn').map(log=>log.text);
 
   missing=true;owner.isValid=false;idLookups=nearbyLookups=0;
   for(let elapsed=0;elapsed<1200;elapsed++)tickGrill();
   assert.equal(stops,1);assert.equal(starts,1);
   assert.deepEqual(f.snapshotProperties(),before);
-  assert.deepEqual(warnings(),[expectedWarning]);
-  assert.deepEqual([idLookups,nearbyLookups],[60,60],'one ID and local query per 20 missing ticks');
+  assert.deepEqual(warnings(),[]);
+  assert.deepEqual([idLookups,nearbyLookups],[1,1],'background ticks do not retry the missing link');
 
   const player=f.player({location:{x:1,y:80,z:0}});
   idLookups=nearbyLookups=0;tickGrill();
-  assert.deepEqual([idLookups,nearbyLookups],[1,1],'nearby display respects the failed tick lookup');
-  assert.deepEqual(warnings(),[expectedWarning,expectedWarning]);
+  assert.deepEqual([idLookups,nearbyLookups],[0,0],'nearby display respects the paused inventory');
   const interact=()=>f.component(N+'grill_tick','onPlayerInteract',{block:grill,player});
-  assert.throws(interact,/linked inventory is unavailable/);
-  assert.deepEqual([idLookups,nearbyLookups],[2,2],'interaction still attempts the original lookup');
+  assert.doesNotThrow(interact);
+  assert.deepEqual(warnings(),[]);
+  assert.deepEqual([idLookups,nearbyLookups],[1,1],'interaction still attempts the original lookup');
 
   missing=false;owner.isValid=true;
-  for(let elapsed=0;elapsed<19;elapsed++)tickGrill();
-  assert.deepEqual([idLookups,nearbyLookups],[2,2]);
+  tickGrill();
+  assert.deepEqual([idLookups,nearbyLookups],[1,1]);
   assert.deepEqual(f.snapshotProperties(),before);
+  f.emit('world.afterEvents.entityLoad',{entity:owner});
   tickGrill();
   assert.equal(starts,2);assert.equal(stops,1);
   assert.equal(f.world.getDynamicProperty(ledgerKey),before[ledgerKey]);
@@ -160,14 +160,36 @@ test('grill bounds background lookups for missing linked storage and resumes wit
   assert.equal(after.nameTag,saved.nameTag);assert.deepEqual(after.getLore(),saved.getLore());
   assert.equal(f.drops.length,0);
 
-  missing=true;owner.isValid=false;tickGrill();assert.equal(stops,2);
-  missing=false;owner.isValid=true;interact();
-  assert.equal(state.readGrillState(grill).flips,1,'normal interaction sees a returning original before the background retry');
+  owner.isValid=false;tickGrill();assert.equal(stops,2);
+  assert.deepEqual(warnings(),[],'an unloaded entity handle is also unavailable');
+  owner.isValid=true;interact();
+  assert.equal(state.readGrillState(grill).flips,1,'normal interaction sees the returning original before the load event');
   tickGrill();assert.equal(starts,3,'successful interaction wakes the next audio update');
+ }finally{f.dispose()}
+});
 
-  f.world.setDynamicProperty(ledgerKey,'{');tickGrill();
-  f.world.setDynamicProperty(ledgerKey,before[ledgerKey]);tickGrill();
-  assert.equal(starts,4,'ledger errors do not enter the missing-inventory retry window');
+test('grill warns once per storage when its ledger contains invalid JSON',async()=>{
+ const f=createFixture({currentTick:9});
+ try{
+  await f.load('main.js');f.startup();f.flush();
+  const storage=await f.load('core/storage.js');
+  const grill=f.block(N+'grill',{x:0,y:80,z:0});
+  const key=storage.storageKey(grill);
+  f.world.setDynamicProperty(key,'{');
+  const player=f.player({location:{x:1,y:80,z:0}});
+  const warnings=()=>f.logs.filter(log=>log.level==='warn').map(log=>log.text);
+  const tickGrill=()=>f.component(N+'grill_tick','onTick',{block:grill});
+
+  f.system.currentTick=10;grill.isValid=false;tickGrill();
+  assert.deepEqual(warnings(),[],'an unloaded block is skipped');
+  grill.isValid=true;tickGrill();
+  assert.equal(warnings().length,1,'report the data error on the first loaded tick');
+  assert.match(warnings()[0],/invalid ledger JSON/);
+  assert.ok(warnings()[0].includes(key),'the warning identifies the affected storage');
+  f.system.currentTick=1200;tickGrill();
+  f.component(N+'grill_tick','onPlayerInteract',{block:grill,player});
+  assert.equal(warnings().length,1,'later ticks and interactions do not repeat the warning');
+  assert.equal(f.world.getDynamicProperty(key),'{','corrupt data is preserved for recovery');
  }finally{f.dispose()}
 });
 async function interactionFixture(){
