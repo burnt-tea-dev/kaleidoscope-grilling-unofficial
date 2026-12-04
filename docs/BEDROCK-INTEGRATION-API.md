@@ -6,10 +6,15 @@
 
 事件分流 `host_api/event_router.js` 及公開食物格式 `host_api/food_api_core.js`
 由 [Senluo Bedrock Core](https://github.com/burnt-tea-dev/senluo-bedrock-core)
-維護。`core-sdk.lock.json` 固定 commit、版本與逐檔雜湊；在指定的 Core checkout 上執行
-`python tools/sync_core_sdk.py --sdk-root /path/to/core --write` 重新產生消費端，省略
-`--write` 則只核對。不要直接修改生成副本。本次接入保持兩個 runtime 檔案逐位元相同，
-不改既有存檔 owner、key 或事件契約。
+維護。要修改這兩個檔案，先在 Core 提交，再依 `core-sdk.lock.json` 裡的提交、版本及
+SHA-256 雜湊產生 Grilling 的副本。從 Grilling 執行：
+
+```sh
+python tools/sync_core_sdk.py --sdk-root /path/to/core --write
+```
+
+腳本會直接讀取鎖定的 Core 提交。省略 `--write` 會核對副本與食物翻譯。
+不帶參數時只比對 Grilling 副本與鎖檔裡的雜湊，CI 也用這個方式檢查。
 
 Core 的本機工具會從使用者自行下載的乾淨 Cookery 及指定的公開 Grilling 包，
 套用本庫 `host-extensions/board-api.json` 已審過的接入點。砧板、油壺、炒鍋等

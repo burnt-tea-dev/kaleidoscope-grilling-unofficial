@@ -5,7 +5,7 @@
   "version": [
     2,
     8,
-    286
+    287
   ],
   "runtime": {
     "BP": "projects/grilling/gameplay_core/behavior_pack",
@@ -20,7 +20,7 @@
           "version": [
             2,
             8,
-            286
+            287
           ]
         },
         {
@@ -53,11 +53,11 @@
   },
   "source_trees": {
     "BP": {
-      "sha256": "5b9c19a91af6ea8d1ad070a069d7814b6d6af7c00e8813fc8c5a8f6fe15065ea",
+      "sha256": "dfb32968adbd4c38f542f36a6c893ec0ef4cd2f2628fb166d95cda61d843f9eb",
       "files": 788
     },
     "RP": {
-      "sha256": "e295158bdb753988581f2aa65a69cc37044c2aaa8ef50c6b9ecf7f93f1a3949f",
+      "sha256": "f7dadf06d6f9bd6ce6cbc531f6100812fe1b1b955691622fdacc6218e3a71057",
       "files": 3500
     }
   },
