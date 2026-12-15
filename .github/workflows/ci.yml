@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly run of every transitional legacy test (Monday 03:17 UTC).
+    - cron: '17 3 * * 1'
   workflow_dispatch:
     inputs:
       full_legacy_suite:
@@ -16,14 +19,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: grilling-rebuild-${{ github.ref }}
+  group: grilling-rebuild-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   validate:
     if: github.repository == 'burnt-tea-dev/kaleidoscope-grilling-unofficial' && github.repository_id == '1377218440'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -45,8 +48,8 @@ jobs:
         run: python tools/sync_core_sdk.py
       - name: Check core player-visible gameplay
         run: python tools/run_tests.py
-      - name: Full legacy regression suite (requested manually, not a PR gate)
-        if: github.event_name == 'workflow_dispatch' && inputs.full_legacy_suite
+      - name: Full legacy regression suite (weekly or requested manually, not a PR gate)
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_legacy_suite)
         run: python tools/run_tests.py --full
       - name: Validate UI, guide icons and loot
         run: |
