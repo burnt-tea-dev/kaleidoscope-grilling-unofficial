@@ -67,7 +67,7 @@ test('formal publisher retains pending data after native failure, rejects stale 
  formalApply(first,69,variables);assert.deepEqual(variables,before);
  publisher.forget(player.id);publisher.publish(player,words,words);assert.equal(player.props[formal.FRAME_PROPERTY],70);
 });
-test('formal plate readers show both full five-by-three plates and hide absent or stale client data',async()=>{
+test('formal plate readers show both full five-by-three plates, hide absent client data and keep the committed snapshot while a newer request is pending',async()=>{
  const {plateRows}=await import('../native/held-snapshot/scripts/cases.js');
  const {plateHeldVisualPlan}=await import('../../projects/grilling/gameplay_core/behavior_pack/scripts/plate_held_visual_core.js');
  const main=plateHeldVisualPlan(plateRows(0)),off=plateHeldVisualPlan(plateRows(1)),player=formalActor('both-plates');
@@ -77,7 +77,7 @@ test('formal plate readers show both full five-by-three plates and hide absent o
  for(const [hand,expected] of [['main_hand',main],['off_hand',off]])for(const frame of [0,1,2]){
   const local={},owner={v:snapshot,q:{has_property:()=>frame!==0,property:()=>frame,is_item_name_any:()=>true}};
   for(const line of lines)Function('v','c','owner','math',line.replaceAll('c.owning_entity->q.','owner.q.').replaceAll('c.owning_entity->v.','owner.v.'))(local,{item_slot:hand},owner,{floor:Math.floor});
-  assert.equal(local.kg_plate_count,frame===1?5:0);
+  assert.equal(local.kg_plate_count,frame===0?0:5);
   if(frame===1)for(let i=0;i<12;i++)assert.equal(snapshot[formal.variableName(hand==='off_hand'?'off':'main',i).slice(2)],expected[i]);
  }
 });
@@ -93,7 +93,7 @@ d=configured['minecraft:client_entity']['description'];native=original['minecraf
 assert all(line.startswith('v.kg_held_oil_brush_') for line in d['scripts']['pre_animation'][len(native):])
 assert d['scripts']['initialize'][0]=='variable.native = 7;' and d['scripts']['animate'][:2]==['root','immersive_eating']
 bp=json.loads((BASE/'behavior_pack/entities/player.json').read_text())
-gunbp={'minecraft:entity':{'description':{'identifier':'minecraft:player','properties':{'gun:p'+str(i):{'type':'int','range':[0,9],'default':0} for i in range(24)}},'events':{'gun:reload':{'sequence':[]}}}}
+gunbp={'minecraft:entity':{'description':{'identifier':'minecraft:player','properties':{'gun:p'+str(i):{'type':'int','range':[0,9],'default':0} for i in range(24)}},'components':{'minecraft:pushable':{'is_pushable':False,'is_pushable_by_piston':True},'minecraft:pushable_by_block':{}},'events':{'gun:reload':{'sequence':[]}}}}
 gunrp={'minecraft:client_entity':{'description':{'identifier':'minecraft:player','animations':{'root':'controller.animation.player.root','gun':'animation.gun'},'scripts':{'scale':'0.9375','initialize':[],'pre_animation':['v.hand_bob = v.hand_bob + 1;','v.item_use_normalized = q.main_hand_item_use_duration / q.main_hand_item_max_duration;','v.holding_all_guns = 1;','v.attack_body_rot_y = 10;'],'animate':['root',{'gun':'v.holding_all_guns'}]},'render_controllers':[{FP:'v.is_first_person && !v.holding_all_guns'},{'controller.render.gun.fp':'v.is_first_person && v.holding_all_guns'},{'controller.render.gun.tp':'v.holding_all_guns'}]}}}
 b,r=compose(bp,host,gunbp,gunrp);d=r['minecraft:client_entity']['description'];lines=d['scripts']['pre_animation'];assert len(b['minecraft:entity']['description']['properties'])==28
 assert 'gun:reload' in b['minecraft:entity']['events'];assert sum('hand_bob =' in s for s in lines)==1
@@ -256,7 +256,7 @@ test('new raw ingredient helpers resolve through actual secret and failure contr
     for(const entries of Object.values(rc.arrays))for(const [key,items] of Object.entries(entries))arrays[key.split('.')[1]]=items.map(ref=>{
      const [kind,alias]=ref.split('.');return (kind==='Geometry'?desc.geometry:desc.textures)[alias];
     });
-    const evaluate=expr=>Function('Array','v','return '+expr)(arrays,v);
+    const evaluate=expr=>Function('Array','v','math','owner','return '+expr.replaceAll('c.owning_entity->q.','owner.q.'))(arrays,v,{floor:Math.floor,mod:(a,b)=>a%b},{q:{life_time:0}});
     const geometry=evaluate(rc.geometry),texture=evaluate(rc.textures[0]);
     assert.ok(geometry,`${name}/${food}: controller geometry must resolve`);
     assert.ok(texture,`${name}/${food}: controller texture must resolve`);
@@ -434,7 +434,7 @@ test('snapshot carrier has no bone channels or pose reset for the client to appl
  assert.notEqual(carrier.override_previous_animation,true);
  assert.equal(carrier.loop,true);assert.ok(carrier.animation_length>0);
 });
-test('generated plate consumer reads owning-player data for each hand and hides stale or absent snapshots',()=>{
+test('generated plate consumer reads owning-player data for each hand, hides absent snapshots and keeps the committed one while a newer request is pending',()=>{
  const root=fileURLToPath(new URL('../../',import.meta.url));
  const converted=execFileSync('python3',['-c','import sys;sys.path.insert(0,"tools");from held_snapshot_probe import readers,SOURCE;print(readers((SOURCE/"resource_pack/attachables/skewer_plate.attachable.json").read_text()))'],{cwd:root,timeout:10000});
  assert.equal(/c\.owning_entity->v\.kg_snapshot_\w+\s*\?\?/.test(converted.toString()),false,
@@ -446,7 +446,7 @@ test('generated plate consumer reads owning-player data for each hand and hides 
   const local={kg_snapshot_frame:999,kg_snapshot_m10:0,kg_snapshot_o10:0};
   const owner={v:snapshot,q:{has_property:key=>has&&key===formal.FRAME_PROPERTY,property:key=>{assert.equal(key,formal.FRAME_PROPERTY);return frame;},is_item_name_any:()=>true}};
   for(const line of lines)Function('v','c','owner','math',line.replaceAll('c.owning_entity->q.','owner.q.').replaceAll('c.owning_entity->v.','owner.v.'))(local,{item_slot:hand},owner,math);
-  assert.equal(local.kg_plate_count,has&&frame===7?5:0);
+  assert.equal(local.kg_plate_count,has?5:0);
  }
 });
 
@@ -688,9 +688,10 @@ print(json.dumps(configure_player(player)))`;
  assert.equal(Boolean(variables.kg_held_oil_brush_main_active),true);
  const fresh={};for(const statement of scripts.initialize)Function('v','variable',statement)(fresh,fresh);
  for(const expression of Object.values(weights))assert.equal(Boolean(Function('v','q','return '+expression)(fresh,noActor)),false);
+ // A newer request (property 7) must not hide the last committed client frame.
  variables.kg_held_frame=6;
  for(const statement of updates)Function('v','q',statement)(variables,actor);
- assert.equal(Boolean(variables.kg_held_oil_brush_main_active),false);
+ assert.equal(Boolean(variables.kg_held_oil_brush_main_active),true);
 });
 
 

@@ -39,6 +39,11 @@ SMOKE_TESTS = (
     'tests/legacy/test_rack_aim_hit.mjs',
     'tests/legacy/test_oil_api.mjs',
     'tests/legacy/test_a277_core.mjs',
+    # Plate recipe rules (plate/plate_recipe_core.js); without these the PR
+    # set kills only ~13% of that module's mutants.
+    'tests/legacy/test_a25_core.mjs',
+    'tests/legacy/test_plate_food_cache.mjs',
+    'tests/legacy/test_book_ingredient_tags.mjs',
 )
 
 
