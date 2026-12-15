@@ -78,7 +78,7 @@ for (const {direction, yaw, tail, left} of cases) {
     runtime.syncGrillDisplay(block, viewers);
     check(spawns, 0);
     for (const [phase, flips] of [[1, 1], [1, 3], [2, 4]]) {
-      f.world.setDynamicProperty(adapter.grillStateKey(block), JSON.stringify({...initialState(), lit: true, phase, flips}));
+      adapter.storeGrillState(block, {...initialState(), lit: true, phase, flips});
       runtime.syncGrillDisplay(block, viewers);
       check(spawns, flips);
     }
