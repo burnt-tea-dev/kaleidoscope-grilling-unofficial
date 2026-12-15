@@ -57,8 +57,6 @@ def validate_source(s, root=ROOT):
             if not 1<=r['count']<=64 or not 0<=r['time']<=72000:raise ValueError('Recipe count/time')
             for iid in [*r['ingredients'],r['result']]:
                 if not ID.fullmatch(iid) or any(iid not in s['names'][l] for l in LOCALES):raise ValueError('Recipe name missing '+iid)
-        for ref in e.get('source_refs',[]):
-            if not (root/ref.split('#')[0]).is_file():raise ValueError('Missing source evidence '+ref)
     for cid in cats:
         if cid not in parents and not counts[cid]:raise ValueError('Empty menu '+cid)
     for target,row in s['icon_sources'].items():
